@@ -10,6 +10,7 @@ import { ProjectsModule } from './projects/projects.module';
 import { UsersModule } from './users/users.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { DeployAgentModule } from './deploy-agent/deploy-agent.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { ArgocdModule } from './argocd/argocd.module';
 import { VaultModule } from './_shared/vault/vault.module';
 
@@ -35,6 +36,7 @@ import { VaultModule } from './_shared/vault/vault.module';
     CommentsModule,
     DeployAgentModule,
     ArgocdModule,
+    DashboardModule,
     VaultModule,
   ],
 })

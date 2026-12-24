@@ -25,7 +25,7 @@ import {
   VOLUME_SIZE_PATTERN,
 } from '../../constants/service-patterns';
 
-export class ImageServiceParamsDto extends ProjectParamsDto {
+export class ServiceParamsDto extends ProjectParamsDto {
   @ApiProperty({ example: 'db' })
   @Matches(SERVICE_NAME_PATTERN, { message: 'INVALID_SERVICE_NAME' })
   name: string;
@@ -64,15 +64,20 @@ export class ServiceVolumeDto {
   size: string;
 }
 
-export class PutImageServiceDto {
-  @ApiProperty({
+export class PutServiceDto {
+  @ApiPropertyOptional({
     example: 'postgres:17-alpine',
-    description: 'Public image, with its tag',
+    description:
+      "Public image, with its tag. Without it the service runs the project's code, and only `size` is allowed",
   })
+  @IsOptional()
   @Matches(IMAGE_PATTERN, { message: 'INVALID_IMAGE' })
-  image: string;
+  image?: string;
 
-  @ApiPropertyOptional({ enum: Size, default: Size.S })
+  @ApiPropertyOptional({
+    enum: Size,
+    description: '`s` by default for an image, `m` for code',
+  })
   @IsOptional()
   @IsEnum(Size)
   size?: Size;

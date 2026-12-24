@@ -65,7 +65,7 @@ export class DeployAgentController {
   @ApiOperation({
     summary: 'Deploy a commit as a new deployment; streams over SSE',
     description:
-      'Every call creates a new deployment (as on the local server), unless the commit is already deployed for the service: unchanged (env and service) it is a 409 ALREADY_DEPLOYED with its { deploymentId, url }, otherwise that deployment is redeployed in place (same id and URL). With a `branch` whose URL now serves a newer deployment, the unchanged one takes the branch URL back instead of the 409 (rollback, no restart). Every process gets DEVVER_PREVIEW_ORIGIN_REGEX, matching every preview origin of the project (for CORS). Errors before the deploy starts are JSON 4xx/5xx. The stream starts with `deployment` ({ deploymentId, parentDeploymentId, secondParentDeploymentId, url, branchUrl, amended }), then `phase` events, and ends with `done` or `failed` ({ code, message, logs? }).',
+      'The service in `service.name` is created by its first deploy (size `m`). While its pod starts, usually a few minutes, the answer is 503 SERVICE_NOT_READY: send the same call again every few seconds. Every call creates a new deployment (as on the local server), unless the commit is already deployed for the service: unchanged (env and service) it is a 409 ALREADY_DEPLOYED with its { deploymentId, url }, otherwise that deployment is redeployed in place (same id and URL). With a `branch` whose URL now serves a newer deployment, the unchanged one takes the branch URL back instead of the 409 (rollback, no restart). Every process gets DEVVER_PREVIEW_ORIGIN_REGEX, matching every preview origin of the project (for CORS). Errors before the deploy starts are JSON 4xx/5xx. The stream starts with `deployment` ({ deploymentId, parentDeploymentId, secondParentDeploymentId, url, branchUrl, amended }), then `phase` events, and ends with `done` or `failed` ({ code, message, logs? }).',
   })
   @ApiResponse({
     status: HttpStatus.OK,
@@ -78,10 +78,23 @@ export class DeployAgentController {
       },
     },
   })
-  @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'REPO_NOT_FOUND' })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'SECRET_NOT_FOUND or SERVICE_URL_NOT_FOUND ({ names })',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'REPO_NOT_FOUND or REF_NOT_FOUND (commit not pushed)',
+  })
   @ApiResponse({
     status: HttpStatus.CONFLICT,
-    description: 'ALREADY_DEPLOYED: { code, message, deploymentId, url }',
+    description:
+      'ALREADY_DEPLOYED ({ deploymentId, url }), QUOTA_EXCEEDED ({ usage, quota }) or SERVICE_IS_IMAGE',
+  })
+  @ApiResponse({
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    description:
+      'SERVICE_NOT_READY (send it again) or AGENT_UNREACHABLE (the git pod is down)',
   })
   deploy(
     @Param() { projectId }: ProjectParamsDto,
@@ -150,7 +163,11 @@ export class DeployAgentController {
   @Protect({ roles: [UserRoleEnum.ADMIN, UserRoleEnum.DEVELOPER] })
   @Delete('deployments/:deploymentId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Remove a deployment' })
+  @ApiOperation({
+    summary: 'Remove a deployment',
+    description:
+      'Its branch URL, if it held one, goes to the previous deployment of the branch.',
+  })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'DEPLOYMENT_NOT_FOUND',
@@ -169,7 +186,19 @@ export class DeployAgentController {
   @Protect({ roles: [UserRoleEnum.ADMIN, UserRoleEnum.DEVELOPER] })
   @Post('deployments/:deploymentId/:action')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Start, stop or restart a deployment' })
+  @ApiOperation({
+    summary: 'Start, stop or restart a deployment',
+    description:
+      'A stopped deployment frees its memory, answers 404 on its URLs and stays stopped when its pod restarts. `start` answers once the app does.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    description: 'The app did not start; body is { code, message, logs? }',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'NOT_RUNNING: a restart of a deployment to start instead',
+  })
   control(
     @Param() { projectId, deploymentId, action }: DeploymentActionParamsDto,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,

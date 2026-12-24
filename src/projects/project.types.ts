@@ -21,9 +21,10 @@ export interface ServiceVolume {
   size: string;
 }
 
-export interface ImageServiceSpec {
+export interface ServiceSpec {
   name: string;
-  image: string;
+  /** null: the service runs the project's own code, in its agent. */
+  image: string | null;
   size: Size;
   ports: ServicePort[];
   volume: ServiceVolume | null;

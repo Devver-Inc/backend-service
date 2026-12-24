@@ -29,8 +29,17 @@ function setup() {
     } as never,
     {
       findByProject: async () => [
-        { name: 'db', ports: [{ name: 'pg', port: 5432, public: false }] },
-        { name: 'auth', ports: [{ name: 'http', port: 1, public: true }] },
+        {
+          name: 'db',
+          image: 'x:1',
+          ports: [{ name: 'pg', port: 5432, public: false }],
+        },
+        { name: 'api', image: null, ports: [] },
+        {
+          name: 'auth',
+          image: 'x:1',
+          ports: [{ name: 'http', port: 1, public: true }],
+        },
       ],
     } as never,
     vaultService,

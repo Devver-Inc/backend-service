@@ -157,6 +157,11 @@ export class VaultConfig {
   VAULT_TOKEN?: string;
 }
 
+export class PrometheusConfig {
+  @IsUrl({ require_tld: false })
+  PROMETHEUS_URL: string;
+}
+
 export class EnvironmentVariables {
   @ValidateNested()
   @Type(() => DatabaseConfig)
@@ -193,6 +198,10 @@ export class EnvironmentVariables {
   @ValidateNested()
   @Type(() => ArgoCdConfig)
   ARGOCD: ArgoCdConfig;
+
+  @ValidateNested()
+  @Type(() => PrometheusConfig)
+  PROMETHEUS: PrometheusConfig;
 }
 
 export function validateEnv(config: Record<string, unknown>) {
@@ -255,6 +264,10 @@ export function validateEnv(config: Record<string, unknown>) {
     ARGOCD: {
       ARGOCD_BASE_URL: config.ARGOCD_BASE_URL,
       ARGOCD_API_KEY: config.ARGOCD_API_KEY,
+    },
+    PROMETHEUS: {
+      PROMETHEUS_URL:
+        config.PROMETHEUS_URL ?? 'http://kps-prometheus.devver-monitoring:9090',
     },
   };
 

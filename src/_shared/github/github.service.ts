@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Octokit } from '@octokit/rest';
 import { EnvironmentVariables } from 'src/_utils/config/env.config';
+import { retryOnConflict } from './retry-on-conflict.function';
 import { projectNamespace } from 'src/_utils/functions/project-keys.function';
 
 @Injectable()
@@ -59,43 +60,45 @@ export class GitHubService {
     message: string,
   ): Promise<void> {
     try {
-      let sha: string | undefined;
-      try {
-        const { data } = await this.octokit.repos.getContent({
+      await retryOnConflict(async () => {
+        let sha: string | undefined;
+        try {
+          const { data } = await this.octokit.repos.getContent({
+            owner: this.owner,
+            repo: this.repo,
+            path,
+            ref: this.branch,
+          });
+
+          if ('sha' in data) {
+            sha = data.sha;
+          }
+        } catch (error) {
+          if (
+            error instanceof Error &&
+            'status' in error &&
+            (error as Error & { status: number }).status !== 404
+          ) {
+            throw error;
+          }
+        }
+
+        const contentBase64 = Buffer.from(content).toString('base64');
+
+        await this.octokit.repos.createOrUpdateFileContents({
           owner: this.owner,
           repo: this.repo,
           path,
-          ref: this.branch,
+          message,
+          content: contentBase64,
+          branch: this.branch,
+          ...(sha && { sha }),
         });
 
-        if ('sha' in data) {
-          sha = data.sha;
-        }
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          'status' in error &&
-          (error as Error & { status: number }).status !== 404
-        ) {
-          throw error;
-        }
-      }
-
-      const contentBase64 = Buffer.from(content).toString('base64');
-
-      await this.octokit.repos.createOrUpdateFileContents({
-        owner: this.owner,
-        repo: this.repo,
-        path,
-        message,
-        content: contentBase64,
-        branch: this.branch,
-        ...(sha && { sha }),
+        this.logger.log(
+          `Successfully ${sha ? 'updated' : 'created'} file: ${path}`,
+        );
       });
-
-      this.logger.log(
-        `Successfully ${sha ? 'updated' : 'created'} file: ${path}`,
-      );
     } catch (error) {
       this.logger.error(`Failed to create/update file ${path}:`, error);
       throw new Error(`GitHub operation failed: ${error.message}`);
@@ -128,48 +131,50 @@ export class GitHubService {
 
   async deleteFile(path: string, message: string): Promise<void> {
     try {
-      let data: Awaited<
-        ReturnType<typeof this.octokit.repos.getContent>
-      >['data'];
+      await retryOnConflict(async () => {
+        let data: Awaited<
+          ReturnType<typeof this.octokit.repos.getContent>
+        >['data'];
 
-      try {
-        const response = await this.octokit.repos.getContent({
-          owner: this.owner,
-          repo: this.repo,
-          path,
-          ref: this.branch,
-        });
-        data = response.data;
-      } catch (error) {
-        if (this.isNotFoundError(error)) {
-          this.logger.warn(`File already absent, skipping deletion: ${path}`);
-          return;
+        try {
+          const response = await this.octokit.repos.getContent({
+            owner: this.owner,
+            repo: this.repo,
+            path,
+            ref: this.branch,
+          });
+          data = response.data;
+        } catch (error) {
+          if (this.isNotFoundError(error)) {
+            this.logger.warn(`File already absent, skipping deletion: ${path}`);
+            return;
+          }
+          throw error;
         }
-        throw error;
-      }
 
-      if (!('sha' in data)) {
-        throw new Error('File not found or is a directory');
-      }
-
-      try {
-        await this.octokit.repos.deleteFile({
-          owner: this.owner,
-          repo: this.repo,
-          path,
-          message,
-          sha: data.sha,
-          branch: this.branch,
-        });
-      } catch (error) {
-        if (this.isNotFoundError(error)) {
-          this.logger.warn(`File already absent, skipping deletion: ${path}`);
-          return;
+        if (!('sha' in data)) {
+          throw new Error('File not found or is a directory');
         }
-        throw error;
-      }
 
-      this.logger.log(`Successfully deleted file: ${path}`);
+        try {
+          await this.octokit.repos.deleteFile({
+            owner: this.owner,
+            repo: this.repo,
+            path,
+            message,
+            sha: data.sha,
+            branch: this.branch,
+          });
+        } catch (error) {
+          if (this.isNotFoundError(error)) {
+            this.logger.warn(`File already absent, skipping deletion: ${path}`);
+            return;
+          }
+          throw error;
+        }
+
+        this.logger.log(`Successfully deleted file: ${path}`);
+      });
     } catch (error) {
       this.logger.error(`Failed to delete file ${path}:`, error);
       throw new Error(

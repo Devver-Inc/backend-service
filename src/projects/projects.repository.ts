@@ -12,6 +12,7 @@ import { ProjectDomain } from './project.domain';
 import { Project, ProjectDocument } from './project.schema';
 import { ManifestStatus } from './project.types';
 import { LeanWithMongoId } from 'src/_utils/types';
+import { UsageHour } from 'src/dashboard/usage-hour.schema';
 
 export type ProjectLean = LeanWithMongoId<Project>;
 
@@ -22,6 +23,7 @@ export class ProjectsRepository {
   constructor(
     @InjectModel(Project.name) private projectModel: Model<Project>,
     @InjectModel(Comment.name) private commentModel: Model<Comment>,
+    @InjectModel(UsageHour.name) private usageModel: Model<UsageHour>,
   ) {}
 
   findIdsByOrganization = (organizationId: string): Promise<string[]> =>
@@ -36,6 +38,23 @@ export class ProjectsRepository {
       .deleteMany({ projectId: new Types.ObjectId(projectId) })
       .exec()
       .then(() => {});
+
+  deleteUsage = (projectId: string): Promise<void> =>
+    this.usageModel
+      .deleteMany({ projectId })
+      .exec()
+      .then(() => {});
+
+  /** All of them, or only those `memberId` is on the team of. */
+  findAllOfOrganization = (
+    organizationId: string,
+    memberId?: string,
+  ): Promise<ProjectLean[]> =>
+    this.projectModel
+      .find({ organizationId, ...(memberId && { teamMemberIds: memberId }) })
+      .sort({ name: 1 })
+      .lean()
+      .exec();
 
   create = async (domain: ProjectDomain): Promise<ProjectDocument> => {
     try {

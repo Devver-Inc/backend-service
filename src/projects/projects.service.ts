@@ -31,9 +31,9 @@ import { ProjectDomain } from './project.domain';
 import { ProjectsMapper } from './project.mapper';
 import { ProjectDocument } from './project.schema';
 import { ManifestStatus, OverlayAccessControl } from './project.types';
-import { ProjectsRepository } from './projects.repository';
+import { ProjectLean, ProjectsRepository } from './projects.repository';
 import { ProjectValuesYamlGenerator } from './infrastructure/project-values-yaml.generator';
-import { ImageServicesService } from './image-services.service';
+import { ServicesService } from './services.service';
 
 @Injectable()
 export class ProjectsService {
@@ -48,7 +48,7 @@ export class ProjectsService {
     private readonly configService: ConfigService<EnvironmentVariables, true>,
     private readonly vault: VaultService,
     private readonly yamlGenerator: ProjectValuesYamlGenerator,
-    private readonly imageServices: ImageServicesService,
+    private readonly services: ServicesService,
     @Inject(forwardRef(() => DeployAgentService))
     private readonly deployAgentService: DeployAgentService,
     private readonly argoCdSync: ArgoCdSyncService,
@@ -101,6 +101,13 @@ export class ProjectsService {
       organizationId,
     );
 
+  /** Every project of the organization the user may open, unpaginated. */
+  listAccessible = (user: LogtoUserWithOrganizations): Promise<ProjectLean[]> =>
+    this.projectsRepository.findAllOfOrganization(
+      user.currentOrganization.id,
+      user.isAdmin ? undefined : user.id,
+    );
+
   async getProjects(
     user: LogtoUserWithOrganizations,
     query: ProjectsPaginatedQueryDto,
@@ -140,8 +147,7 @@ export class ProjectsService {
     user: LogtoUserWithOrganizations,
   ): Promise<GetProjectDto> {
     const project = await this.getProjectWithAccessCheck(projectId, user);
-    if (dto.size)
-      await this.imageServices.assertProjectFits(projectId, dto.size);
+    if (dto.size) await this.services.assertProjectFits(projectId, dto.size);
     const updated = await this.updateAndSave(project, (d) => d.update(dto));
 
     const { published, secretsChanged } = await this.publishProjectManifest(
@@ -153,6 +159,7 @@ export class ProjectsService {
         created: false,
         secretsChanged,
       });
+      if (secretsChanged) await this.services.reloadCode(updated);
     }
 
     return this.toFullProjectDto(updated);
@@ -172,11 +179,12 @@ export class ProjectsService {
    */
   async deleteProjectCascade(projectId: string): Promise<void> {
     const { secretNames } = await this.projectsRepository.findById(projectId);
-    await this.imageServices.removeAll(projectId);
+    await this.services.removeAll(projectId);
     await this.githubService.deleteValuesYaml(projectId);
 
     await this.deployAgentService.deleteProjectState(projectId);
     await this.projectsRepository.deleteComments(projectId);
+    await this.projectsRepository.deleteUsage(projectId);
     for (const name of secretNames) {
       await this.vault.delete(vaultPaths.secret(projectId, name));
     }
@@ -311,10 +319,6 @@ export class ProjectsService {
             size: project.size,
           },
           organization,
-          {
-            previewDomain: `preview.${deployAgentConfig.K8S_BASE_DOMAIN}`,
-            backendUrl: deployAgentConfig.BACKEND_INTERNAL_URL,
-          },
         ),
       );
       await this.projectsRepository.updateDeploymentManifestStatus(

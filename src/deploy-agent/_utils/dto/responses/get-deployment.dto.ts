@@ -1,5 +1,4 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ServiceName } from '../../types/agent.types';
 
 export const DEPLOYMENT_STATUSES = [
   'preparing',
@@ -39,8 +38,8 @@ export class GetAgentDeploymentDto {
   })
   branch: string | null;
 
-  @ApiProperty({ enum: ['web', 'api'] })
-  service: ServiceName;
+  @ApiProperty({ example: 'web' })
+  service: string;
 
   @ApiProperty({
     enum: DEPLOYMENT_STATUSES,
@@ -58,8 +57,9 @@ export class GetAgentDeploymentDto {
 
   @ApiProperty({
     nullable: true,
+    description: 'Set while the deployment is ready; a worker has none',
     example:
-      'https://0f8fad5b-d9cb-469f-a165-70867728950e--6650a1b2c3d4e5f6a7b8c9d0.preview.devver.app',
+      'https://0f8fad5b-d9cb--web--6650a1b2c3d4e5f6a7b8c9d0.preview.devver.app',
   })
   url: string | null;
 

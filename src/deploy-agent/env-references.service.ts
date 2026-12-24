@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { VaultService } from 'src/_shared/vault/vault.service';
 import { EnvironmentVariables } from 'src/_utils/config/env.config';
 import { vaultPaths } from 'src/_utils/functions/project-keys.function';
-import { ImageServicesRepository } from 'src/projects/image-services.repository';
+import { ServicesRepository } from 'src/projects/services.repository';
 import { portHost } from 'src/projects/infrastructure/service-values-yaml';
 import { branchHost } from './_utils/functions/branch-host.function';
 import { DeployAgentRepository } from './deploy-agent.repository';
@@ -38,7 +38,7 @@ export class EnvReferencesService {
 
   constructor(
     private readonly deployAgentRepository: DeployAgentRepository,
-    private readonly imageServicesRepository: ImageServicesRepository,
+    private readonly servicesRepository: ServicesRepository,
     private readonly vault: VaultService,
     configService: ConfigService<EnvironmentVariables, true>,
   ) {
@@ -139,8 +139,8 @@ export class EnvReferencesService {
   ): Promise<Map<string, string>> {
     const urls = new Map<string, string>();
     if (!names.length) return urls;
-    const [images, ready] = await Promise.all([
-      this.imageServicesRepository.findByProject(projectId),
+    const [services, ready] = await Promise.all([
+      this.servicesRepository.findByProject(projectId),
       this.deployAgentRepository.findDeployments({
         projectId,
         status: 'ready',
@@ -149,10 +149,12 @@ export class EnvReferencesService {
     const hostOf = (branch: string, service: string) =>
       branchHost(branch, service, projectId, this.previewDomain);
     const served = new Set(
-      ready.flatMap((d) => (d.branch ? hostOf(d.branch, d.serviceName) : [])),
+      ready.flatMap((d) =>
+        d.branch && !d.service?.worker ? hostOf(d.branch, d.serviceName) : [],
+      ),
     );
     for (const name of names) {
-      const image = images.find((service) => service.name === name);
+      const image = services.find((s) => s.image && s.name === name);
       const port = image?.ports.find((candidate) => candidate.public);
       const host =
         name === owner.name

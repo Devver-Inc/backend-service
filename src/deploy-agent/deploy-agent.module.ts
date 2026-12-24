@@ -7,6 +7,12 @@ import { DeployAgentRepository } from './deploy-agent.repository';
 import { DeployAgentRequests } from './deploy-agent.requests';
 import { DeployAgentService } from './deploy-agent.service';
 import { EnvReferencesService } from './env-references.service';
+import { DeployActivityService } from './deploy-activity.service';
+import { DeploymentRunsRepository } from './deployment-runs.repository';
+import {
+  DeploymentRun,
+  DeploymentRunSchema,
+} from './schemas/deployment-run.schema';
 import { Deployment, DeploymentSchema } from './schemas/deployment.schema';
 import { GitAuthorizationService } from './git-authorization.service';
 import { GitGatewayController } from './git-gateway.controller';
@@ -20,6 +26,7 @@ import { SshKeysService } from './ssh-keys.service';
   imports: [
     MongooseModule.forFeature([
       { name: Deployment.name, schema: DeploymentSchema },
+      { name: DeploymentRun.name, schema: DeploymentRunSchema },
       { name: SshKey.name, schema: SshKeySchema },
     ]),
     forwardRef(() => ProjectsModule),
@@ -34,12 +41,20 @@ import { SshKeysService } from './ssh-keys.service';
     DeployAgentService,
     DeployAgentRepository,
     DeployAgentRequests,
+    DeploymentRunsRepository,
+    DeployActivityService,
     DeployAgentMapper,
     EnvReferencesService,
     GitAuthorizationService,
     SshKeysService,
     SshKeysRepository,
   ],
-  exports: [DeployAgentService, EnvReferencesService],
+  exports: [
+    DeployAgentService,
+    DeployAgentRepository,
+    DeploymentRunsRepository,
+    DeployActivityService,
+    EnvReferencesService,
+  ],
 })
 export class DeployAgentModule {}
