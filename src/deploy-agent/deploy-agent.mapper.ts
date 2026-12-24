@@ -65,7 +65,10 @@ export class DeployAgentMapper {
         status === 'ready' && !doc.service?.worker
           ? `https://${doc.host}`
           : null,
-      branchUrl: branchUrlHost ? `https://${branchUrlHost}` : null,
+      branchUrl:
+        branchUrlHost && !doc.service?.worker
+          ? `https://${branchUrlHost}`
+          : null,
       createdAt: doc.createdAt,
     };
   };

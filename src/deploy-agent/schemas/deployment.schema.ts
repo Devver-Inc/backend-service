@@ -74,5 +74,6 @@ export class Deployment {
 export const DeploymentSchema = SchemaFactory.createForClass(Deployment);
 
 DeploymentSchema.index({ organizationId: 1 });
+DeploymentSchema.index({ branch: 1, status: 1 });
 DeploymentSchema.index({ projectId: 1, repo: 1, status: 1 });
 DeploymentSchema.index({ projectId: 1, deploymentId: 1 }, { unique: true });

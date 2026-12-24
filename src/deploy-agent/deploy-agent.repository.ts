@@ -103,6 +103,15 @@ export class DeployAgentRepository {
   ): Promise<DeploymentLean[]> =>
     this.deploymentModel.find(filter).sort({ createdAt: 1 }).lean().exec();
 
+  findReadyOfBranch = (branch: string): Promise<DeploymentLean[]> =>
+    this.deploymentModel.find({ branch, status: 'ready' }).lean().exec();
+
+  findReadyOfProjects = (projectIds: string[]): Promise<DeploymentLean[]> =>
+    this.deploymentModel
+      .find({ projectId: { $in: projectIds }, status: 'ready' })
+      .lean()
+      .exec();
+
   deleteDeployment = (projectId: string, deploymentId: string): Promise<void> =>
     this.deploymentModel
       .deleteOne({ projectId, deploymentId })
