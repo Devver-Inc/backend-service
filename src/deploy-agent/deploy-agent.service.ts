@@ -6,6 +6,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Response } from 'express';
@@ -18,6 +19,7 @@ import {
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
 import { ProjectDocument } from 'src/projects/project.schema';
 import { ProjectsService } from 'src/projects/projects.service';
+import { ServicesService } from 'src/projects/services.service';
 import { CreateAgentDeploymentDto } from './_utils/dto/requests/create-deployment.dto';
 import { InitProjectDto } from './_utils/dto/requests/init-project.dto';
 import { MergeDeploymentsDto } from './_utils/dto/requests/merge-deployments.dto';
@@ -28,12 +30,10 @@ import { escapeRegex } from 'src/_utils/functions/escape-regex.function';
 import { branchHost } from './_utils/functions/branch-host.function';
 import { failedStage } from './_utils/functions/failed-stage.function';
 import { lastSseEvent } from './_utils/functions/last-sse-event.function';
-import { serviceNameOf } from './_utils/functions/service-name-of.function';
 import {
   DeploymentAction,
   ReconcileItem,
   ServiceConfig,
-  ServiceName,
 } from './_utils/types/agent.types';
 import { NewDeploymentData } from './_utils/types/deployment.types';
 import { DeployAgentMapper } from './deploy-agent.mapper';
@@ -68,6 +68,7 @@ export class DeployAgentService {
     private readonly projectsService: ProjectsService,
     private readonly vault: VaultService,
     private readonly envReferences: EnvReferencesService,
+    private readonly services: ServicesService,
     configService: ConfigService<EnvironmentVariables, true>,
   ) {
     this.previewDomain = `preview.${configService.get('DEPLOY_AGENT').K8S_BASE_DOMAIN}`;
@@ -94,9 +95,7 @@ export class DeployAgentService {
     user: LogtoUserWithOrganizations,
   ): Promise<InitProjectResponseDto> => {
     await this.projectsService.assertCanPush(projectId, user);
-    await this.deployAgentRequests.putRepo(projectId, dto.rootCommit, {
-      install: dto.install,
-    });
+    await this.deployAgentRequests.putRepo(projectId, dto.rootCommit);
     return this.deployAgentMapper.toInitResponse(projectId, dto.rootCommit);
   };
 
@@ -106,11 +105,23 @@ export class DeployAgentService {
     rootCommit?: string,
   ): Promise<GetAgentDeploymentDto[]> => {
     await this.projectsService.assertProjectAccess(projectId, user);
-    const [processes, docs] = await Promise.all([
-      this.deployAgentRequests.listDeployments(projectId),
-      this.deployAgentRepository.findDeployments({ projectId }),
-    ]);
-    const byId = new Map(processes.map((p) => [p.id, p]));
+    const docs = await this.deployAgentRepository.findDeployments({
+      projectId,
+    });
+    const serviceNames = [
+      ...new Set(
+        docs.filter((d) => d.status === 'ready').map((d) => d.serviceName),
+      ),
+    ];
+    // One pod down shows its own deployments as degraded, not the whole list as an error.
+    const processes = await Promise.all(
+      serviceNames.map((name) =>
+        this.deployAgentRequests
+          .listDeployments(projectId, name)
+          .catch(() => []),
+      ),
+    );
+    const byId = new Map(processes.flat().map((p) => [p.id, p]));
     const aliases = this.branchAliases(
       projectId,
       docs.filter((d) => d.status === 'ready'),
@@ -148,7 +159,13 @@ export class DeployAgentService {
   ): Promise<string> => {
     // An app may print its secrets: logs go to who may deploy, not viewers.
     await this.projectsService.assertCanPush(projectId, user);
-    return this.deployAgentRequests.getLogs(projectId, deploymentId, LOGS_TAIL);
+    const { serviceName } = await this.findOrFail(projectId, deploymentId);
+    return this.deployAgentRequests.getLogs(
+      projectId,
+      serviceName,
+      deploymentId,
+      LOGS_TAIL,
+    );
   };
 
   control = async (
@@ -158,7 +175,13 @@ export class DeployAgentService {
     user: LogtoUserWithOrganizations,
   ): Promise<void> => {
     await this.projectsService.assertCanPush(projectId, user);
-    await this.deployAgentRequests.control(projectId, deploymentId, action);
+    const { serviceName } = await this.findOrFail(projectId, deploymentId);
+    await this.deployAgentRequests.control(
+      projectId,
+      serviceName,
+      deploymentId,
+      action,
+    );
   };
 
   removeDeployment = async (
@@ -167,9 +190,26 @@ export class DeployAgentService {
     user: LogtoUserWithOrganizations,
   ): Promise<void> => {
     await this.projectsService.assertCanPush(projectId, user);
-    await this.deployAgentRequests.deleteDeployment(projectId, deploymentId);
+    const { serviceName } = await this.findOrFail(projectId, deploymentId);
+    await this.deployAgentRequests.deleteDeployment(
+      projectId,
+      serviceName,
+      deploymentId,
+    );
     await this.vault.delete(vaultPaths.deployment(projectId, deploymentId));
     await this.deployAgentRepository.deleteDeployment(projectId, deploymentId);
+  };
+
+  private findOrFail = async (
+    projectId: string,
+    deploymentId: string,
+  ): Promise<DeploymentLean> => {
+    const deployment = await this.deployAgentRepository.findDeployment(
+      projectId,
+      deploymentId,
+    );
+    if (!deployment) throw new NotFoundException('DEPLOYMENT_NOT_FOUND');
+    return deployment;
   };
 
   /**
@@ -194,7 +234,7 @@ export class DeployAgentService {
   private branchHostOf = (
     projectId: string,
     branch: string,
-    service: ServiceName,
+    service: string,
   ): string => branchHost(branch, service, projectId, this.previewDomain);
 
   /** What the agent passes to a deployment's processes: its env plus what the platform adds. */
@@ -225,7 +265,7 @@ export class DeployAgentService {
     response: Response,
   ): Promise<void> => {
     const project = await this.projectsService.assertCanPush(projectId, user);
-    const serviceName = serviceNameOf(dto.service);
+    const { name: serviceName, ...service } = dto.service;
     const ready = await this.deployAgentRepository.findDeployments({
       projectId,
       repo: dto.rootCommit,
@@ -245,8 +285,8 @@ export class DeployAgentService {
       const unchanged =
         !hasReferences(env) &&
         isDeepStrictEqual(
-          agentServiceSpec(deployed.service[serviceName]),
-          agentServiceSpec(dto.service[serviceName]),
+          agentServiceSpec(deployed.service),
+          agentServiceSpec(service),
         ) &&
         isDeepStrictEqual(
           (await this.vault.read(
@@ -296,7 +336,7 @@ export class DeployAgentService {
           : (parent?.deploymentId ?? null),
         secondParentDeploymentId: amended?.secondParentDeploymentId ?? null,
         serviceName,
-        service: dto.service,
+        service,
         branch,
       },
       env,
@@ -362,6 +402,8 @@ export class DeployAgentService {
   };
 
   /**
+   * Creates the service on its first deploy, and answers SERVICE_NOT_READY
+   * until its pod runs: the caller sends the same deploy again.
    * Starts the agent deploy, records the deployment as preparing, and streams
    * a `deployment` event (id, parents, url, amended) then the agent's own
    * phases and `done` or `failed`. Errors before the agent's 200 surface as
@@ -383,7 +425,11 @@ export class DeployAgentService {
   ): Promise<void> => {
     const { id, host } = amended
       ? { id: amended.deploymentId, host: amended.host }
-      : deploymentIdentity(projectId, this.previewDomain);
+      : deploymentIdentity(
+          projectId,
+          deployment.serviceName,
+          this.previewDomain,
+        );
     // The agent takes the branch URL from the branch's previous deployment once this one serves.
     const branchUrlHost = deployment.branch
       ? this.branchHostOf(projectId, deployment.branch, deployment.serviceName)
@@ -393,18 +439,24 @@ export class DeployAgentService {
       host: branchUrlHost ?? host,
       branch: deployment.branch ?? null,
     });
-    const upstream = await this.deployAgentRequests.putDeployment(
-      projectId,
-      id,
-      {
+    await this.services.ensureCode(project, deployment.serviceName);
+    const upstream = await this.deployAgentRequests
+      .putDeployment(projectId, deployment.serviceName, id, {
         repo: deployment.repo,
         ref: deployment.commit,
         host,
         aliases: branchUrlHost ? [branchUrlHost] : [],
-        service: agentServiceSpec(deployment.service[deployment.serviceName]),
+        service: agentServiceSpec(deployment.service),
         env: this.agentEnv(projectId, resolvedEnv),
-      },
-    );
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof ServiceUnavailableException)) throw error;
+        throw new ServiceUnavailableException({
+          code: 'SERVICE_NOT_READY',
+          message: `The pod of '${deployment.serviceName}' is starting. Send the same deploy again in a few seconds.`,
+          service: deployment.serviceName,
+        });
+      });
     if (!amended) {
       await this.deployAgentRepository.createDeployment({
         ...deployment,
@@ -471,12 +523,14 @@ export class DeployAgentService {
     if (!response.writableEnded) response.end();
   };
 
-  /** Desired state the agent replays at boot: every ready deployment, pinned to its commit. */
+  /** Desired state a service's agent replays at boot: every ready deployment, pinned to its commit. */
   listDesiredDeployments = async (
     projectId: string,
+    serviceName: string,
   ): Promise<ReconcileItem[]> => {
     const docs = await this.deployAgentRepository.findDeployments({
       projectId,
+      serviceName,
       status: 'ready',
     });
     const aliases = this.branchAliases(projectId, docs);
@@ -487,7 +541,7 @@ export class DeployAgentService {
         ref: doc.commit,
         host: doc.host,
         aliases: aliases.get(doc.deploymentId) ?? [],
-        service: agentServiceSpec(doc.service[doc.serviceName]),
+        service: agentServiceSpec(doc.service),
         env: this.agentEnv(
           projectId,
           await this.envReferences.resolveKnown(

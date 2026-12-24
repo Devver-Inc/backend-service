@@ -2,22 +2,30 @@ import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
+  IsDefined,
   IsOptional,
   IsString,
   Matches,
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { SERVICE_NAME_PATTERN } from 'src/projects/_utils/constants/service-patterns';
 import {
   BRANCH_PATTERN,
   COMMIT_PATTERN,
   ROOT_COMMIT_PATTERN,
 } from '../../constants/validation-patterns';
-import { ServiceConfig, Services } from '../../types/agent.types';
-import { ExactlyOneService } from '../../validators/exactly-one-service.validator';
+import { ServiceConfig } from '../../types/agent.types';
 import { IsStringRecord } from '../../validators/is-string-record.validator';
 
-export class ServiceConfigDto implements ServiceConfig {
+export class DeployServiceDto implements ServiceConfig {
+  @ApiProperty({
+    example: 'web',
+    description: 'Any name; its first deploy creates the service',
+  })
+  @Matches(SERVICE_NAME_PATTERN, { message: 'INVALID_SERVICE_NAME' })
+  name: string;
+
   @ApiPropertyOptional({ example: './apps/api' })
   @IsOptional()
   @IsString()
@@ -39,20 +47,6 @@ export class ServiceConfigDto implements ServiceConfig {
   @IsString()
   @MinLength(1)
   start?: string;
-}
-
-export class ServicesDto implements Services {
-  @ApiPropertyOptional({ type: () => ServiceConfigDto })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ServiceConfigDto)
-  api?: ServiceConfigDto;
-
-  @ApiPropertyOptional({ type: () => ServiceConfigDto })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ServiceConfigDto)
-  web?: ServiceConfigDto;
 }
 
 export class CreateAgentDeploymentDto {
@@ -87,11 +81,11 @@ export class CreateAgentDeploymentDto {
   @Matches(BRANCH_PATTERN, { message: 'INVALID_BRANCH' })
   branch?: string;
 
-  @ApiProperty({ type: () => ServicesDto })
-  @ExactlyOneService()
+  @ApiProperty({ type: () => DeployServiceDto })
+  @IsDefined()
   @ValidateNested()
-  @Type(() => ServicesDto)
-  service: ServicesDto;
+  @Type(() => DeployServiceDto)
+  service: DeployServiceDto;
 
   @ApiPropertyOptional({
     type: 'object',

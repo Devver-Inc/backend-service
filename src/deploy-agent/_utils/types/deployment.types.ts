@@ -1,4 +1,4 @@
-import { ServiceName, Services } from './agent.types';
+import { ServiceConfig } from './agent.types';
 
 export type DeploymentRecordStatus = 'preparing' | 'ready' | 'failed';
 
@@ -9,9 +9,9 @@ export interface NewDeploymentData {
   commit: string;
   parentDeploymentId: string | null;
   secondParentDeploymentId: string | null;
-  serviceName: ServiceName;
+  serviceName: string;
   deploymentId: string;
   host: string;
-  service: Services;
+  service: ServiceConfig;
   branch?: string | null;
 }

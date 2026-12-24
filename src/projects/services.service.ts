@@ -23,8 +23,10 @@ import {
 } from './_utils/dto/responses/get-service.dto';
 import { ServiceLean, ServicesRepository } from './services.repository';
 import {
+  agentValuesYaml,
+  imageValuesYaml,
+  manifestName,
   portHost,
-  serviceValuesYaml,
 } from './infrastructure/service-values-yaml';
 import { ProjectDomain } from './project.domain';
 import { ProjectDocument } from './project.schema';
@@ -34,12 +36,14 @@ import {
   ServicePort,
   Size,
 } from './project.types';
+import { DeployAgentRepository } from 'src/deploy-agent/deploy-agent.repository';
 import { fitsQuota, PROJECT_QUOTAS, projectUsage } from './sizes';
 
 @Injectable()
 export class ServicesService {
   private readonly logger = new Logger(ServicesService.name);
   private readonly previewDomain: string;
+  private readonly backendUrl: string;
 
   constructor(
     private readonly repository: ServicesRepository,
@@ -47,9 +51,13 @@ export class ServicesService {
     private readonly vault: VaultService,
     private readonly argoCdSync: ArgoCdSyncService,
     private readonly envReferences: EnvReferencesService,
+    private readonly deployments: DeployAgentRepository,
     configService: ConfigService<EnvironmentVariables, true>,
   ) {
-    this.previewDomain = `preview.${configService.get('DEPLOY_AGENT').K8S_BASE_DOMAIN}`;
+    const { K8S_BASE_DOMAIN, BACKEND_INTERNAL_URL } =
+      configService.get('DEPLOY_AGENT');
+    this.previewDomain = `preview.${K8S_BASE_DOMAIN}`;
+    this.backendUrl = BACKEND_INTERNAL_URL;
   }
 
   list = async (project: ProjectDocument): Promise<ProjectServicesDto> => {
@@ -63,10 +71,16 @@ export class ServicesService {
     };
   };
 
-  names = (projectId: string): Promise<string[]> =>
-    this.repository
-      .findByProject(projectId)
-      .then((services) => services.map(({ name }) => name));
+  /** Each service with its manifest folder, also the end of its Argo app name. */
+  manifests = (
+    projectId: string,
+  ): Promise<{ name: string; manifest: string }[]> =>
+    this.repository.findByProject(projectId).then((services) =>
+      services.map((service) => ({
+        name: service.name,
+        manifest: manifestName(service),
+      })),
+    );
 
   /** Creates the service or replaces its definition; without `env`, it keeps the one it has. */
   put = async (
@@ -80,6 +94,26 @@ export class ServicesService {
     const services = await this.repository.findByProject(projectId);
     const current = services.find((service) => service.name === name);
     const others = services.filter((service) => service !== current);
+    if (current && !current.image !== !dto.image) {
+      throw new ConflictException({
+        code: 'SERVICE_KIND_IMMUTABLE',
+        message:
+          'A service cannot change between an image and code. Delete it first; its data is lost.',
+      });
+    }
+    if (!dto.image) {
+      const imageOnly = { ...dto, image: undefined, size: undefined };
+      if (Object.values(imageOnly).some((value) => value !== undefined)) {
+        throw new BadRequestException({
+          code: 'IMAGE_REQUIRED',
+          message:
+            'Without an image, the service runs the project code: only size is allowed.',
+        });
+      }
+      return this.toDto(
+        await this.save(project, codeSpec(name, dto.size), others, current),
+      );
+    }
 
     const spec: ServiceSpec = {
       name,
@@ -109,24 +143,70 @@ export class ServicesService {
           'A volume cannot change after creation. Delete the service and create it again; its data is lost.',
       });
     }
+    return this.toDto(await this.save(project, spec, others, current, dto.env));
+  };
+
+  /** The pod a deploy needs: created on the service's first one, its manifest pushed again if that failed. */
+  ensureCode = async (
+    project: ProjectDocument,
+    name: string,
+  ): Promise<void> => {
+    const services = await this.repository.findByProject(
+      project._id.toString(),
+    );
+    const current = services.find((service) => service.name === name);
+    if (current?.image) {
+      throw new ConflictException({
+        code: 'SERVICE_IS_IMAGE',
+        message: `'${name}' runs a Docker image: deploy the code under another name.`,
+      });
+    }
+    if (current?.manifestStatus === ManifestStatus.PUSHED) return;
+    await this.save(
+      project,
+      codeSpec(name, current?.size),
+      services.filter((service) => service !== current),
+      current,
+    );
+  };
+
+  /** The project's agent token changed: its code pods read it only at start. */
+  reloadCode = async (project: ProjectDocument): Promise<void> => {
+    const projectId = project._id.toString();
+    for (const service of await this.repository.findByProject(projectId)) {
+      if (service.image) continue;
+      this.argoCdSync.servicePublished(projectId, manifestName(service), {
+        secretsChanged: true,
+      });
+    }
+  };
+
+  private async save(
+    project: ProjectDocument,
+    spec: ServiceSpec,
+    others: ServiceLean[],
+    current?: ServiceLean,
+    rawEnv?: Record<string, string>,
+  ): Promise<ServiceLean> {
+    const projectId = project._id.toString();
     this.assertFits(project.size, [...others, spec]);
     // Resolved here: the pod reads its env straight from Vault.
     const env =
-      dto.env &&
-      (await this.envReferences.resolve(projectId, dto.env, {
-        name,
+      rawEnv &&
+      (await this.envReferences.resolve(projectId, rawEnv, {
+        name: spec.name,
         host: this.publicHosts(projectId, spec)[0] ?? null,
         branch: null,
       }));
     if (env) assertValidEnv(env);
 
-    const secretsChanged = await this.writeEnv(projectId, name, env);
+    const secretsChanged = await this.writeEnv(projectId, spec.name, env);
     // Recorded before the push: a service in git is always known here, so it can be deleted.
     await this.repository.put(projectId, spec, ManifestStatus.PENDING);
-    const status = await this.publish(projectId, spec);
+    const status = await this.publish(project, spec);
     const saved = await this.repository.put(projectId, spec, status);
     if (status === ManifestStatus.PUSHED) {
-      this.argoCdSync.servicePublished(projectId, name, {
+      this.argoCdSync.servicePublished(projectId, manifestName(spec), {
         // A failed push left the pod on the env before that call.
         secretsChanged:
           !!current?.envNames.length &&
@@ -134,16 +214,15 @@ export class ServicesService {
           (secretsChanged || current.manifestStatus !== ManifestStatus.PUSHED),
       });
     }
-    return this.toDto(saved);
-  };
+    return saved;
+  }
 
   /** Its volume goes with it: the StorageClass and the chart delete the data. */
   remove = async (project: ProjectDocument, name: string): Promise<void> => {
     const projectId = project._id.toString();
     const services = await this.repository.findByProject(projectId);
-    if (!services.some((service) => service.name === name)) {
-      throw new NotFoundException('SERVICE_NOT_FOUND');
-    }
+    const target = services.find((service) => service.name === name);
+    if (!target) throw new NotFoundException('SERVICE_NOT_FOUND');
     const linkedBy = services
       .filter(
         (service) => service.name !== name && service.links.includes(name),
@@ -156,12 +235,12 @@ export class ServicesService {
         services: linkedBy,
       });
     }
-    await this.delete(projectId, name);
+    await this.delete(projectId, target);
   };
 
   removeAll = async (projectId: string): Promise<void> => {
-    for (const name of await this.names(projectId)) {
-      await this.delete(projectId, name);
+    for (const service of await this.repository.findByProject(projectId)) {
+      await this.delete(projectId, service);
     }
   };
 
@@ -198,12 +277,15 @@ export class ServicesService {
   }
 
   private assertLinksExist(spec: ServiceSpec, others: ServiceLean[]): void {
-    const known = new Set(others.map((service) => service.name));
+    // Code is reached through its URL, `${web.url}`: its ports change at each deploy.
+    const known = new Set(
+      others.filter(({ image }) => image).map(({ name }) => name),
+    );
     const missing = spec.links.filter((link) => !known.has(link));
     if (missing.length) {
       throw new BadRequestException({
         code: 'LINK_NOT_FOUND',
-        message: 'Create the linked services first.',
+        message: 'Only existing image services can be linked.',
         services: missing,
       });
     }
@@ -260,19 +342,34 @@ export class ServicesService {
 
   /** A failure is recorded as the manifest status, not thrown: the same PUT retries it. */
   private async publish(
-    projectId: string,
+    project: ProjectDocument,
     spec: ServiceSpec,
   ): Promise<ManifestStatus> {
+    const projectId = project._id.toString();
+    const manifest = manifestName(spec);
     try {
       await this.githubService.pushServiceValuesYaml(
         projectId,
-        spec.name,
-        serviceValuesYaml(projectId, spec, this.previewDomain),
+        manifest,
+        spec.image
+          ? imageValuesYaml(
+              projectId,
+              { ...spec, image: spec.image },
+              this.previewDomain,
+            )
+          : agentValuesYaml(
+              { id: projectId, organizationId: project.organizationId },
+              spec,
+              {
+                previewDomain: this.previewDomain,
+                backendUrl: this.backendUrl,
+              },
+            ),
       );
       return ManifestStatus.PUSHED;
     } catch (error) {
       this.logger.error(
-        `Failed to push services/${spec.name}/values.yaml for project ${projectId}:`,
+        `Failed to push services/${manifest}/values.yaml for project ${projectId}:`,
         error,
       );
       return ManifestStatus.FAILED;
@@ -280,9 +377,23 @@ export class ServicesService {
   }
 
   // Manifest first: a failure aborts while the record still allows a retry.
-  private async delete(projectId: string, name: string): Promise<void> {
-    await this.githubService.deleteServiceValuesYaml(projectId, name);
-    await this.vault.delete(vaultPaths.service(projectId, name));
+  private async delete(projectId: string, service: ServiceLean): Promise<void> {
+    const { name } = service;
+    await this.githubService.deleteServiceValuesYaml(
+      projectId,
+      manifestName(service),
+    );
+    if (service.image) {
+      await this.vault.delete(vaultPaths.service(projectId, name));
+    } else {
+      const filter = { projectId, serviceName: name };
+      for (const d of await this.deployments.findDeployments(filter)) {
+        await this.vault.delete(
+          vaultPaths.deployment(projectId, d.deploymentId),
+        );
+      }
+      await this.deployments.deleteDeployments(filter);
+    }
     await this.repository.delete(projectId, name);
   }
 
@@ -321,6 +432,19 @@ export class ServicesService {
     updatedAt: service.updatedAt,
   });
 }
+
+// `m` by default: the pod installs, builds and runs every deployment of the service.
+const codeSpec = (name: string, size: Size = Size.M): ServiceSpec => ({
+  name,
+  image: null,
+  size,
+  ports: [],
+  volume: { path: '/app', size: '5Gi' },
+  links: [],
+  command: [],
+  args: [],
+  envNames: [],
+});
 
 // The chart's ExternalSecret refuses an empty or CHANGEME value: the pod would never start.
 function assertValidEnv(env: Record<string, string>): void {

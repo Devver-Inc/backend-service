@@ -10,8 +10,9 @@ import {
 export type ServiceDocument = HydratedDocument<Service>;
 
 /**
- * A Docker image the user runs in the project (a database, Logto…), one pod.
- * Its env values live only in Vault, under vaultPaths.service(projectId, name).
+ * One pod of the project: a Docker image (a database, Logto…), or with no
+ * image the agent running every deployment of that code service. An image's
+ * env values live only in Vault, under vaultPaths.service(projectId, name).
  */
 @Schema({ timestamps: true, collection: 'services' })
 export class Service {
@@ -22,8 +23,8 @@ export class Service {
   @Prop({ required: true })
   name: string;
 
-  @Prop({ required: true })
-  image: string;
+  @Prop({ type: String, default: null })
+  image: string | null;
 
   @Prop({ type: String, enum: Object.values(Size), required: true })
   size: Size;

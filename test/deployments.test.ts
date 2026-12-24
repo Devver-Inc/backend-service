@@ -1,6 +1,7 @@
 // Run: npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { DeployAgentMapper } from 'src/deploy-agent/deploy-agent.mapper';
 import { DeployAgentService } from 'src/deploy-agent/deploy-agent.service';
 import { EnvReferencesService } from 'src/deploy-agent/env-references.service';
@@ -23,7 +24,10 @@ function sse(...events: [string, unknown][]) {
 
 function setup(
   docs: Record<string, unknown>[],
-  stream = sse(['phase', { phase: 'checkout' }], ['done', {}]),
+  stream: ReturnType<typeof sse> | Error = sse(
+    ['phase', { phase: 'checkout' }],
+    ['done', {}],
+  ),
   parentId: string | null = 'p1',
 ) {
   const calls = {
@@ -33,12 +37,18 @@ function setup(
     marked: [] as unknown[],
     merged: [] as unknown[],
     amended: [] as unknown[],
+    ensured: [] as string[],
   };
   const repository = {
-    findDeployments: async (f: { status?: string; repo?: string }) =>
+    findDeployments: async (f: {
+      status?: string;
+      repo?: string;
+      serviceName?: string;
+    }) =>
       docs.filter(
         (d) =>
           (!f.status || d.status === f.status) &&
+          (!f.serviceName || d.serviceName === f.serviceName) &&
           (!f.repo || d.repo === f.repo),
       ),
     findDeployment: async (_: string, id: string) =>
@@ -58,10 +68,16 @@ function setup(
       calls.merged.push(a.slice(1)),
       { commit: 'f'.repeat(40) }
     ),
-    putDeployment: async (_: string, id: string, body: unknown) => (
-      calls.put.push({ id, body }),
-      stream
-    ),
+    putDeployment: async (
+      _: string,
+      service: string,
+      id: string,
+      body: unknown,
+    ) => {
+      calls.put.push({ service, id, body });
+      if (stream instanceof Error) throw stream;
+      return stream;
+    },
   };
   const project = async () => ({ organizationId: 'org', teamMembers: [] });
   const vault = {
@@ -81,6 +97,10 @@ function setup(
       vault,
       config,
     ),
+    {
+      ensureCode: async (_: unknown, name: string) =>
+        void calls.ensured.push(name),
+    } as never,
     config,
   );
   const written: string[] = [];
@@ -111,7 +131,7 @@ const ready = (id: string, commit: string, repo = ROOT) => ({
   commit,
   status: 'ready',
   serviceName: 'web',
-  service: { web: {} },
+  service: {},
 });
 
 test('a deploy is a new deployment whose parent comes from the ready ones of its repo', async () => {
@@ -126,7 +146,7 @@ test('a deploy is a new deployment whose parent comes from the ready ones of its
   );
   await service.deploy(
     PROJECT_ID,
-    { rootCommit: ROOT, commit: C2, service: { web: {} } } as never,
+    { rootCommit: ROOT, commit: C2, service: { name: 'web' } } as never,
     user,
     response,
   );
@@ -151,7 +171,7 @@ test('a failed deploy is kept, marked failed in the phase that broke', async () 
   const { service, calls, response, user } = setup([], stream);
   await service.deploy(
     PROJECT_ID,
-    { rootCommit: ROOT, commit: C1, service: { web: {} } } as never,
+    { rootCommit: ROOT, commit: C1, service: { name: 'web' } } as never,
     user,
     response,
   );
@@ -232,7 +252,7 @@ test('amend swaps the nearest deployed ancestor of the same service to the new c
     {
       rootCommit: ROOT,
       commit: C2,
-      service: { web: {} },
+      service: { name: 'web' },
       amend: true,
     } as never,
     user,
@@ -262,7 +282,7 @@ test('a commit already deployed for the service, unchanged, creates nothing, ame
         {
           rootCommit: ROOT,
           commit: C1,
-          service: { web: {} },
+          service: { name: 'web' },
           env: { FROM_VAULT: '1' },
           amend,
         } as never,
@@ -292,7 +312,7 @@ test('a commit already deployed with another env is redeployed in place', async 
     {
       rootCommit: ROOT,
       commit: C1,
-      service: { web: {} },
+      service: { name: 'web' },
       env: { API_URL: 'https://b' },
     } as never,
     user,
@@ -313,7 +333,7 @@ test('unchanged but with a reference, a deploy goes to the agent: the value may 
   (service as any).vault = { read: async () => env, write: async () => {} };
   await service.deploy(
     PROJECT_ID,
-    { rootCommit: ROOT, commit: C1, service: { web: {} }, env } as never,
+    { rootCommit: ROOT, commit: C1, service: { name: 'web' }, env } as never,
     user,
     response,
   );
@@ -327,7 +347,7 @@ test('the same commit on another service is a new deployment', async () => {
   ]);
   await service.deploy(
     PROJECT_ID,
-    { rootCommit: ROOT, commit: C1, service: { web: {} } } as never,
+    { rootCommit: ROOT, commit: C1, service: { name: 'web' } } as never,
     user,
     response,
   );
@@ -341,7 +361,7 @@ test('amend with no deployed ancestor is an ordinary new deployment', async () =
     {
       rootCommit: ROOT,
       commit: C1,
-      service: { web: {} },
+      service: { name: 'web' },
       amend: true,
     } as never,
     user,
@@ -363,7 +383,7 @@ test('a failed amend leaves the deployment on its old commit', async () => {
     {
       rootCommit: ROOT,
       commit: C2,
-      service: { web: {} },
+      service: { name: 'web' },
       amend: true,
     } as never,
     user,
@@ -376,9 +396,7 @@ test('a failed amend leaves the deployment on its old commit', async () => {
 });
 
 test('the agent never receives the nulls Mongo stores for unset service fields', async () => {
-  const stored = {
-    web: { root: null, install: null, build: null, start: 'node .' },
-  };
+  const stored = { root: null, install: null, build: null, start: 'node .' };
   const { service, calls, response, user } = setup([
     { ...ready('d1', C1), service: stored },
     ready('d2', C2),
@@ -402,7 +420,7 @@ test('another branch on the same commit gets its own deployment', async () => {
       rootCommit: ROOT,
       commit: C1,
       branch: 'feat/x',
-      service: { web: {} },
+      service: { name: 'web' },
       env: { FROM_VAULT: '1' },
     } as never,
     user,
@@ -420,7 +438,6 @@ test('reconcile gives each branch URL to the latest ready deployment of its bran
     {
       ...ready('api', C1),
       serviceName: 'api',
-      service: { api: {} },
       branch: 'main',
       deployedAt: at('2026-01-01'),
     },
@@ -433,7 +450,10 @@ test('reconcile gives each branch URL to the latest ready deployment of its bran
   ];
   const { service } = setup(docs);
   const host = (h: string) => `${h}--${PROJECT_ID}.preview.x.devver.app`;
-  const items = await service.listDesiredDeployments(PROJECT_ID);
+  const items = [
+    ...(await service.listDesiredDeployments(PROJECT_ID, 'web')),
+    ...(await service.listDesiredDeployments(PROJECT_ID, 'api')),
+  ];
   assert.deepEqual(Object.fromEntries(items.map((i) => [i.id, i.aliases])), {
     old: [],
     new: [host('main--web')],
@@ -463,7 +483,7 @@ test('an older deployment of the branch, redeployed unchanged, takes the branch 
         rootCommit: ROOT,
         commit: C1,
         branch: 'main',
-        service: { web: {} },
+        service: { name: 'web' },
         env: { FROM_VAULT: '1' },
       } as never,
       s.user,
@@ -521,7 +541,7 @@ test('a deploy asks the agent for its branch URL and announces it', async () => 
       rootCommit: ROOT,
       commit: C1,
       branch: 'main',
-      service: { web: {} },
+      service: { name: 'web' },
     } as never,
     user,
     response,
@@ -531,5 +551,73 @@ test('a deploy asks the agent for its branch URL and announces it', async () => 
   assert.match(
     written[0],
     new RegExp(`"branchUrl":"https://${url.replace(/\./g, '\\.')}"`),
+  );
+});
+
+test('the first deploy of a service creates it, and asks to retry until its pod runs', async () => {
+  const { service, calls, response, user, written } = setup(
+    [],
+    new ServiceUnavailableException({ code: 'AGENT_UNREACHABLE' }),
+  );
+  await assert.rejects(
+    service.deploy(
+      PROJECT_ID,
+      { rootCommit: ROOT, commit: C1, service: { name: 'worker' } } as never,
+      user,
+      response,
+    ),
+    (e: any) =>
+      e.status === 503 &&
+      e.response.code === 'SERVICE_NOT_READY' &&
+      e.response.service === 'worker',
+  );
+  assert.deepEqual(calls.ensured, ['worker']);
+  assert.equal(calls.created.length + written.length, 0);
+});
+
+test('each deployment goes to the pod of its service, at a host naming it', async () => {
+  const { service, calls, response, user } = setup([]);
+  await service.deploy(
+    PROJECT_ID,
+    {
+      rootCommit: ROOT,
+      commit: C1,
+      service: { name: 'worker', start: 'node w.js' },
+    } as never,
+    user,
+    response,
+  );
+  const [put] = calls.put as any[];
+  assert.equal(put.service, 'worker');
+  assert.deepEqual(put.body.service, { start: 'node w.js' });
+  assert.equal(
+    put.body.host,
+    `${put.id.slice(0, 13)}--worker--${PROJECT_ID}.preview.x.devver.app`,
+  );
+  assert.equal(calls.created[0].serviceName, 'worker');
+});
+
+test('a service whose pod is down only degrades its own deployments', async () => {
+  const s = setup([
+    { ...ready('w', C1), host: 'w' },
+    { ...ready('a', C1), host: 'a', serviceName: 'api' },
+  ]);
+  (s.service as any).deployAgentRequests.listDeployments = async (
+    _: string,
+    name: string,
+  ) => {
+    if (name === 'api') throw new ServiceUnavailableException();
+    return [{ id: 'w', status: 'running' }];
+  };
+  (s.service as any).deployAgentMapper = new DeployAgentMapper({
+    get: () => ({ GIT_SSH_HOST: 'g' }),
+  } as never);
+  const list = await s.service.listDeployments(PROJECT_ID, s.user);
+  assert.deepEqual(
+    list.map((d) => [d.service, d.status]),
+    [
+      ['web', 'ready'],
+      ['api', 'degraded'],
+    ],
   );
 });

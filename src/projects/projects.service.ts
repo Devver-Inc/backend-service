@@ -152,6 +152,7 @@ export class ProjectsService {
         created: false,
         secretsChanged,
       });
+      if (secretsChanged) await this.services.reloadCode(updated);
     }
 
     return this.toFullProjectDto(updated);
@@ -310,10 +311,6 @@ export class ProjectsService {
             size: project.size,
           },
           organization,
-          {
-            previewDomain: `preview.${deployAgentConfig.K8S_BASE_DOMAIN}`,
-            backendUrl: deployAgentConfig.BACKEND_INTERNAL_URL,
-          },
         ),
       );
       await this.projectsRepository.updateDeploymentManifestStatus(

@@ -1,6 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
-import { ServiceName, Services } from '../_utils/types/agent.types';
+import { ServiceConfig } from '../_utils/types/agent.types';
 import { DeploymentRecordStatus } from '../_utils/types/deployment.types';
 
 export type DeploymentDocument = HydratedDocument<Deployment>;
@@ -43,8 +43,8 @@ export class Deployment {
   @Prop({ type: String, default: null })
   displayName: string | null;
 
-  @Prop({ type: String, required: true, enum: ['web', 'api'] })
-  serviceName: ServiceName;
+  @Prop({ required: true })
+  serviceName: string;
 
   @Prop({ required: true })
   deploymentId: string;
@@ -52,8 +52,8 @@ export class Deployment {
   @Prop({ required: true })
   host: string;
 
-  @Prop({ type: Object, required: true })
-  service: Services;
+  @Prop({ type: Object, default: {} })
+  service: ServiceConfig;
 
   /** Git branch it was deployed from; its latest deployment of a service owns the branch URL. */
   @Prop({ type: String, default: null })

@@ -40,6 +40,6 @@ import { SshKeysService } from './ssh-keys.service';
     SshKeysService,
     SshKeysRepository,
   ],
-  exports: [DeployAgentService, EnvReferencesService],
+  exports: [DeployAgentService, DeployAgentRepository, EnvReferencesService],
 })
 export class DeployAgentModule {}

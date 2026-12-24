@@ -139,7 +139,7 @@ export class EnvReferencesService {
   ): Promise<Map<string, string>> {
     const urls = new Map<string, string>();
     if (!names.length) return urls;
-    const [images, ready] = await Promise.all([
+    const [services, ready] = await Promise.all([
       this.servicesRepository.findByProject(projectId),
       this.deployAgentRepository.findDeployments({
         projectId,
@@ -152,7 +152,7 @@ export class EnvReferencesService {
       ready.flatMap((d) => (d.branch ? hostOf(d.branch, d.serviceName) : [])),
     );
     for (const name of names) {
-      const image = images.find((service) => service.name === name);
+      const image = services.find((s) => s.image && s.name === name);
       const port = image?.ports.find((candidate) => candidate.public);
       const host =
         name === owner.name

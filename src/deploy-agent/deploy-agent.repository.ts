@@ -81,7 +81,12 @@ export class DeployAgentRepository {
 
   findDeployments = (
     filter:
-      | { projectId: string; repo?: string; status?: DeploymentRecordStatus }
+      | {
+          projectId: string;
+          repo?: string;
+          serviceName?: string;
+          status?: DeploymentRecordStatus;
+        }
       | { organizationId: string },
   ): Promise<DeploymentLean[]> =>
     this.deploymentModel.find(filter).sort({ createdAt: 1 }).lean().exec();
@@ -94,7 +99,9 @@ export class DeployAgentRepository {
       .then(() => {});
 
   deleteDeployments = (
-    filter: { projectId: string; repo?: string } | { organizationId: string },
+    filter:
+      | { projectId: string; serviceName?: string }
+      | { organizationId: string },
   ): Promise<void> =>
     this.deploymentModel
       .deleteMany(filter)

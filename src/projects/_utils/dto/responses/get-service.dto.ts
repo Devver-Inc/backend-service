@@ -35,8 +35,12 @@ export class GetServiceDto {
   @ApiProperty({ example: 'db' })
   name: string;
 
-  @ApiProperty({ example: 'postgres:17-alpine' })
-  image: string;
+  @ApiProperty({
+    nullable: true,
+    example: 'postgres:17-alpine',
+    description: "null: the service runs the project's code",
+  })
+  image: string | null;
 
   @ApiProperty({ enum: Size })
   size: Size;
@@ -89,7 +93,7 @@ export class ProjectServicesDto {
 
   @ApiProperty({
     type: () => UsageDto,
-    description: 'Reserved by the services and the deploy agent',
+    description: 'Reserved by the services and the git pod',
   })
   usage: UsageDto;
 

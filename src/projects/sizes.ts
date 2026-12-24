@@ -13,11 +13,11 @@ export const PROJECT_QUOTAS: Record<Size, Usage> = {
   l: { memoryMi: 16384, cpuMillis: 4000, diskGi: 100 },
 };
 
-/** The deploy agent counts in the quota: it runs in the project's namespace. */
-export const AGENT_USAGE: Usage = {
-  memoryMi: 2048,
-  cpuMillis: 500,
-  diskGi: 10,
+/** The git pod counts in the quota: it runs in the project's namespace. */
+export const GIT_USAGE: Usage = {
+  memoryMi: 512,
+  cpuMillis: 125,
+  diskGi: 5,
 };
 
 export const SERVICE_SIZES: Record<
@@ -43,7 +43,7 @@ export const projectUsage = (
       cpuMillis: total.cpuMillis + SERVICE_SIZES[size].cpuMillis,
       diskGi: total.diskGi + (volume ? parseGi(volume.size) : 0),
     }),
-    AGENT_USAGE,
+    GIT_USAGE,
   );
 
 export const fitsQuota = (usage: Usage, quota: Usage): boolean =>

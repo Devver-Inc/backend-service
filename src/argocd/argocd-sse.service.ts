@@ -166,9 +166,9 @@ export class ArgoCdSseService {
   }
 
   private async serviceApps(projectId: string): Promise<ServiceApp[]> {
-    const names = await this.servicesService.names(projectId);
-    return names.map((name) => ({
-      appName: `${projectNamespace(projectId)}-${name}`,
+    const services = await this.servicesService.manifests(projectId);
+    return services.map(({ name, manifest }) => ({
+      appName: `${projectNamespace(projectId)}-${manifest}`,
       name,
     }));
   }

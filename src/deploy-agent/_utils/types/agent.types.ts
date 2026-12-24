@@ -1,15 +1,11 @@
 // Mirror of the agent's contract (deploy-agent/agent/src/contract.ts).
 
-export type ServiceName = 'web' | 'api';
-
 export interface ServiceConfig {
   root?: string;
   install?: string;
   build?: string;
   start?: string;
 }
-
-export type Services = Partial<Record<ServiceName, ServiceConfig>>;
 
 export interface PutDeploymentBody {
   repo: string;

@@ -40,7 +40,7 @@ export class ServicesController {
   @Protect()
   @Get()
   @ApiOperation({
-    summary: "The project's image services, its quota and what they use of it",
+    summary: "The project's services, its quota and what they use of it",
   })
   @ApiResponse({ status: HttpStatus.OK, type: ProjectServicesDto })
   async list(
@@ -55,19 +55,21 @@ export class ServicesController {
   @Protect({ roles: [UserRoleEnum.ADMIN, UserRoleEnum.DEVELOPER] })
   @Put(':name')
   @ApiOperation({
-    summary: 'Run a Docker image in the project, or replace its definition',
+    summary:
+      "Run a Docker image or the project's code as a service, or replace its definition",
     description:
-      'The name is also its address inside the project (`db:5432`). Env values are write-only: they go to Vault and only their names are returned; without `env`, the current one is kept. `manifestStatus: failed` means the same call must be sent again. A WebSocket on `.../services/:name/tunnel?port=<port name>` reaches a port from a developer machine.',
+      'Without `image` it is a code service: only `size` (default `m`) is allowed, it is also created by its first deploy, and changing its size restarts it. With one, The name is also its address inside the project (`db:5432`). Env values are write-only: they go to Vault and only their names are returned; without `env`, the current one is kept. `manifestStatus: failed` means the same call must be sent again. A WebSocket on `.../services/:name/tunnel?port=<port name>` reaches a port from a developer machine.',
   })
   @ApiResponse({ status: HttpStatus.OK, type: GetServiceDto })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
-    description: 'LINK_NOT_FOUND, INVALID_ENV or a validation error',
+    description:
+      'LINK_NOT_FOUND, INVALID_ENV, SECRET_NOT_FOUND, SERVICE_URL_NOT_FOUND, IMAGE_REQUIRED or a validation error',
   })
   @ApiResponse({
     status: HttpStatus.CONFLICT,
     description:
-      'QUOTA_EXCEEDED ({ usage, quota }), VOLUME_IMMUTABLE or PUBLIC_URL_TAKEN',
+      'QUOTA_EXCEEDED ({ usage, quota }), VOLUME_IMMUTABLE, SERVICE_KIND_IMMUTABLE or PUBLIC_URL_TAKEN',
   })
   async put(
     @Param() { projectId, name }: ServiceParamsDto,
@@ -85,7 +87,9 @@ export class ServicesController {
   @Protect({ roles: [UserRoleEnum.ADMIN] })
   @Delete(':name')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete a service, its data and its env' })
+  @ApiOperation({
+    summary: 'Delete a service, its data, its env and its deployments',
+  })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'SERVICE_NOT_FOUND',
