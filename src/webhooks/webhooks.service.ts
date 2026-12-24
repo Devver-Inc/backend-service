@@ -19,15 +19,9 @@ export class WebhooksService {
       return;
     }
 
-    try {
-      if (payload.event === LogtoWebhookEvent.POST_REGISTER) {
-        await this.usersService.createAccount(payload.user);
-      }
-    } catch (error) {
-      this.logger.error(
-        `Error processing webhook event: ${payload.event}`,
-        error,
-      );
+    // A failure answers 500, so Logto sends the event again; a replay creates nothing twice.
+    if (payload.event === LogtoWebhookEvent.POST_REGISTER) {
+      await this.usersService.createAccount(payload.user);
     }
   }
 }

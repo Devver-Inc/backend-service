@@ -1,0 +1,95 @@
+// Run: npm test
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { OrganizationsExceptions } from 'src/organizations/_utils/errors/organizations-exceptions';
+import { OrganizationsService } from 'src/organizations/organizations.service';
+import { WebhooksService } from 'src/webhooks/webhooks.service';
+
+const member = (id: string, role: string) => ({
+  id,
+  organizationRoles: [{ name: role }],
+});
+
+function setup(members = [member('owner', 'admin')]) {
+  const calls: string[] = [];
+  const record =
+    (name: string) =>
+    async (...args: string[]) =>
+      void calls.push([name, ...args.slice(0, 2)].join(' '));
+  const logto = {
+    getAllOrganizationMembers: async () => members,
+    fetchOrganizationInformations: async () => ({}),
+    deleteOrganization: record('delete organization'),
+    removeUserFromOrganization: record('remove'),
+    updateOrganizationInvitationStatus: record('invitation'),
+  };
+  const none = {} as never;
+  const service = new OrganizationsService(
+    none,
+    logto as never,
+    none,
+    none,
+    none,
+    none,
+    new OrganizationsExceptions(),
+    { deleteOrganizationProjects: record('delete projects') } as never,
+  );
+  return { service, calls };
+}
+
+const owner = {
+  id: 'owner',
+  currentOrganization: { id: 'org', customData: { ownerId: 'owner' } },
+} as never;
+
+test('removing someone who already left never deletes the organization', async () => {
+  const alone = setup();
+  await assert.rejects(
+    alone.service.removeUserFromOrganization(owner, { id: 'gone' } as never),
+    /USER_NOT_IN_ORGANIZATION/,
+  );
+  assert.deepEqual(alone.calls, []);
+
+  const two = setup([member('owner', 'admin'), member('dev', 'developer')]);
+  await two.service.removeUserFromOrganization(owner, { id: 'dev' } as never);
+  assert.deepEqual(two.calls, ['remove org dev']);
+});
+
+test('an invitation is revoked by an admin of its organization or by the invited person', async () => {
+  const { service, calls } = setup([
+    member('owner', 'admin'),
+    member('viewer', 'viewer'),
+  ]);
+  const invitation = {
+    id: 'inv',
+    organizationId: 'org',
+    invitee: 'new@x.dev',
+  } as never;
+  const revoke = (id: string, primaryEmail: string | null = null) =>
+    service.updateInvitationStatus({ id, primaryEmail } as never, invitation, {
+      status: 'Revoked',
+    } as never);
+  await assert.rejects(revoke('viewer'), /INVITATION_NOT_FOR_CURRENT_USER/);
+  await assert.rejects(revoke('stranger'), /INVITATION_NOT_FOR_CURRENT_USER/);
+  assert.deepEqual(calls, []);
+  await revoke('owner');
+  await revoke('new', 'new@x.dev');
+  assert.equal(calls.length, 2);
+});
+
+test('a sign-up that fails is an error for Logto, which sends it again', async () => {
+  const webhooks = new WebhooksService({
+    createAccount: async () => {
+      throw new Error('logto is down');
+    },
+  } as never);
+  (webhooks as any).logger = { log: () => {} };
+  await assert.rejects(
+    webhooks.handleLogtoWebhookEvent({
+      event: 'PostRegister',
+      user: { id: 'u' },
+    } as never),
+    /logto is down/,
+  );
+});
