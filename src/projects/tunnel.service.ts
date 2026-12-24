@@ -45,13 +45,14 @@ export class TunnelService implements OnApplicationBootstrap {
   ) {}
 
   onApplicationBootstrap(): void {
-    this.adapterHost.httpAdapter
-      .getHttpServer()
-      .on(
-        'upgrade',
-        (request: IncomingMessage, client: Duplex, head: Buffer) =>
-          void this.handle(request, client, head),
-      );
+    this.adapterHost.httpAdapter.getHttpServer().on(
+      'upgrade',
+      (request: IncomingMessage, client: Duplex, head: Buffer) =>
+        void this.handle(request, client, head).catch((error) => {
+          this.logger.error('tunnel failed', error);
+          client.destroy();
+        }),
+    );
   }
 
   protected target(
@@ -69,6 +70,8 @@ export class TunnelService implements OnApplicationBootstrap {
     client: Duplex,
     head: Buffer,
   ): Promise<void> {
+    // Without a listener, a client that resets the connection stops the whole process.
+    client.on('error', () => client.destroy());
     const match = PATH.exec(new URL(request.url ?? '/', 'http://x').pathname);
     if (!match) return refuse(client, 404);
     const projectId = match[1];
@@ -104,6 +107,7 @@ export class TunnelService implements OnApplicationBootstrap {
     const { host, port } = this.target(projectId, type);
     const upstream = await reach(host, port).catch(() => undefined);
     if (!upstream) return refuse(client, 502);
+    if (client.destroyed) return void upstream.destroy();
     this.wss.handleUpgrade(request, client, head, (ws) =>
       this.pipe(ws, upstream, userId, `${projectId}/${type}`),
     );

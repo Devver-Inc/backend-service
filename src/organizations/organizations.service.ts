@@ -391,12 +391,33 @@ export class OrganizationsService {
         user.id,
       );
     } else if (dto.status === UpdateInvitationStatusEnum.REVOKED) {
+      await this.assertCanRevoke(user, invitation);
       await this.logtoRequests.updateOrganizationInvitationStatus(
         invitation.id,
         dto.status,
       );
     }
   }
+
+  /** An admin of the organization cancels it, or the invited person declines it. */
+  private async assertCanRevoke(
+    user: LogtoUser,
+    invitation: LogtoInvitation,
+  ): Promise<void> {
+    if (user.primaryEmail && user.primaryEmail === invitation.invitee) return;
+    const members = await this.logtoRequests.getAllOrganizationMembers(
+      invitation.organizationId,
+    );
+    const isAdmin = members.some(
+      (member) =>
+        member.id === user.id &&
+        member.organizationRoles.some(
+          (role) => role.name === UserRoleEnum.ADMIN,
+        ),
+    );
+    if (!isAdmin) throw this.exceptions.INVITATION_NOT_FOR_CURRENT_USER;
+  }
+
   // Note: invitation validations (email check, ownership check) are kept here
   // as they involve external types (LogtoInvitation) that don't belong to OrganizationDomain.
 
@@ -445,12 +466,8 @@ export class OrganizationsService {
       throw this.exceptions.CANNOT_REMOVE_OWNER;
     }
 
-    if (members.length === 1) {
-      await this.projectsService.deleteOrganizationProjects(
-        user.currentOrganization.id,
-      );
-      await this.logtoRequests.deleteOrganization(user.currentOrganization.id);
-      return user.currentOrganization;
+    if (!members.some((member) => member.id === userToRemove.id)) {
+      throw this.exceptions.USER_NOT_IN_ORGANIZATION;
     }
 
     await this.logtoRequests.removeUserFromOrganization(

@@ -2,8 +2,13 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer, Server } from 'node:http';
-import { AddressInfo, createServer as createTcpServer } from 'node:net';
+import {
+  AddressInfo,
+  connect,
+  createServer as createTcpServer,
+} from 'node:net';
 import { after, before, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { WebSocket } from 'ws';
 import { TunnelService } from 'src/projects/tunnel.service';
@@ -27,6 +32,7 @@ before(async () => {
       return token;
     },
     validateJwt: async (token: string) => {
+      if (token === 'slow') await sleep(100);
       if (!['dev', 'viewer'].includes(token)) throw new UnauthorizedException();
       return { sub: token };
     },
@@ -50,19 +56,18 @@ before(async () => {
       return { host: '127.0.0.1', port: echoPort };
     }
   }
+  api = createServer();
   const tunnel = new LocalTunnel(
-    {} as never,
+    { httpAdapter: { getHttpServer: () => api } } as never,
     logto as never,
     projects as never,
     databases as never,
   );
 
-  api = createServer().listen(0);
+  tunnel.onApplicationBootstrap();
+  api.listen(0);
   await once(api, 'listening');
   apiPort = (api.address() as AddressInfo).port;
-  api.on('upgrade', (request, socket, head) => {
-    void tunnel.handle(request, socket, head);
-  });
   close = () => {
     api.close();
     echo.close();
@@ -97,4 +102,21 @@ test('no token, a viewer, or another path: refused before any byte reaches the d
     await refusal(open('dev', `/api/v1/projects/${PROJECT_ID}/tunnel`)),
     404,
   );
+});
+
+test('a client that resets during the login, or sends a broken URL, does not stop the process', async () => {
+  const upgrade = async (path: string) => {
+    const socket = connect(apiPort, '127.0.0.1');
+    socket.on('error', () => {});
+    await once(socket, 'connect');
+    socket.write(
+      `GET ${path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer slow\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`,
+    );
+    await sleep(30);
+    socket.resetAndDestroy();
+  };
+  await upgrade(PATH);
+  await upgrade('//');
+  await sleep(150);
+  assert.equal(await refusal(open()), 401);
 });
