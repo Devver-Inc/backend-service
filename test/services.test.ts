@@ -10,6 +10,7 @@ import {
   PutServiceDto,
 } from 'src/projects/_utils/dto/requests/put-service.dto';
 import { EnvReferencesService } from 'src/deploy-agent/env-references.service';
+import { parsePodLogs } from 'src/argocd/argocd.requests';
 import { ServicesService } from 'src/projects/services.service';
 import { ProjectValuesYamlGenerator } from 'src/projects/infrastructure/project-values-yaml.generator';
 import { ManifestStatus, Size } from 'src/projects/project.types';
@@ -40,7 +41,7 @@ function setup() {
   const vault = new Map<string, Record<string, string>>();
   const git = new Map<string, string>();
   const published: unknown[] = [];
-  const state = { gitDown: false };
+  const state = { gitDown: false, argoDown: false };
   const repository = {
     findByProject: async () => [...docs.values()],
     put: async (projectId: string, spec: any, manifestStatus: string) => {
@@ -89,9 +90,15 @@ function setup() {
     } as never,
     new EnvReferencesService(deployments, repository, vaultService, config),
     deployments,
+    {
+      getPodLogs: async (...args: unknown[]) => {
+        if (state.argoDown) throw new Error('argo is down');
+        return JSON.stringify(args);
+      },
+    } as never,
     config,
   );
-  (service as any).logger = { error: () => {} };
+  (service as any).logger = { error: () => {}, warn: () => {} };
   return { service, docs, vault, git, published, state, deployed };
 }
 
@@ -220,7 +227,9 @@ test('a code service is an agent pod, created by its first deploy', async () => 
   assert.equal(values.env.DEVVER_SERVICE_NAME, 'web');
   assert.deepEqual(values.secretEnv, { vaultKey: 'app' });
   assert.deepEqual(values.volume, { path: '/app', size: '5Gi' });
-  assert.equal(values.resources.limits.memory, '1024Mi');
+  // Its size (1024 Mi) plus our agent, which the usage leaves out.
+  assert.equal(values.resources.limits.memory, '1152Mi');
+  assert.equal((await service.list(project())).usage.memoryMi, 1024);
   const host = new RegExp(values.ports[0].hostRegexp);
   assert.ok(host.test(`feat-x--web--${HOST}`));
   assert.ok(!host.test(`feat-x--api--${HOST}`));
@@ -236,7 +245,7 @@ test('a code service has only a size, and never becomes an image', async () => {
   );
   const web = await service.put(project(), 'web', { size: Size.L }, dev);
   assert.equal(web.image, null);
-  assert.match(git.get('agent-web')!, /memory: 2048Mi/);
+  assert.match(git.get('agent-web')!, /memory: 2176Mi/);
   await assert.rejects(
     service.put(project(), 'web', { image: 'nginx:1' }, dev),
     code('SERVICE_KIND_IMMUTABLE'),
@@ -473,7 +482,7 @@ test('request validation', () => {
   assert.ok(!bodyOk({ env: { A: 1 } }));
 });
 
-test('the quota of the namespace is the project size plus the git pod', () => {
+test('the quota of the namespace is the project size plus the git pod and the agents', () => {
   const values = load(
     new ProjectValuesYamlGenerator().generateAppValues(
       { id: PROJECT_ID, name: 'x', size: Size.M },
@@ -481,7 +490,7 @@ test('the quota of the namespace is the project size plus the git pod', () => {
     ),
   ) as any;
   assert.deepEqual(values.quota, {
-    memory: '8704Mi',
+    memory: '10752Mi',
     cpu: '2125m',
     storage: '45Gi',
   });
@@ -491,4 +500,52 @@ test('the quota of the namespace is the project size plus the git pod', () => {
   });
   // Without it the chart renders no preview route to the git pod.
   assert.equal(values.container.env.DEVVER_PREVIEW_DOMAIN, undefined);
+});
+
+test('logs of an image service, for who may deploy', async () => {
+  const { service, state } = setup();
+  await service.put(project(), 'db', DB, dev);
+  await service.ensureCode(project(), 'web');
+  const app = `p-${PROJECT_ID}`;
+  assert.deepEqual(JSON.parse(await service.logs(project(), 'db', dev)), [
+    `${app}-db`,
+    { namespace: app, podName: 'db-0', container: 'service' },
+    200,
+  ]);
+  const viewer = {
+    id: 'v',
+    selectedOrganizationRoles: [{ roleName: 'viewer' }],
+  } as never;
+  await assert.rejects(
+    service.logs(project(), 'db', viewer),
+    code('PUSH_NOT_ALLOWED'),
+  );
+  await assert.rejects(
+    service.logs(project(), 'web', dev),
+    code('SERVICE_IS_CODE'),
+  );
+  await assert.rejects(
+    service.logs(project(), 'nope', dev),
+    code('SERVICE_NOT_FOUND'),
+  );
+  state.argoDown = true;
+  await assert.rejects(
+    service.logs(project(), 'db', dev),
+    code('LOGS_UNAVAILABLE'),
+  );
+});
+
+test('the Argo log stream becomes plain text', () => {
+  const line = (content: string, last = false) =>
+    JSON.stringify({ result: { content, last } });
+  assert.equal(
+    parsePodLogs(
+      [line('a'), line(''), line('b'), line('', true), ''].join('\n'),
+    ),
+    'a\n\nb\n',
+  );
+  assert.throws(
+    () => parsePodLogs(JSON.stringify({ error: { message: 'boom' } })),
+    /boom/,
+  );
 });

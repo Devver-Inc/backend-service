@@ -6,13 +6,18 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GitHubService } from 'src/_shared/github/github.service';
 import { VaultService } from 'src/_shared/vault/vault.service';
 import { EnvironmentVariables } from 'src/_utils/config/env.config';
-import { vaultPaths } from 'src/_utils/functions/project-keys.function';
+import {
+  projectNamespace,
+  vaultPaths,
+} from 'src/_utils/functions/project-keys.function';
 import { ArgoCdSyncService } from 'src/argocd/argocd-sync.service';
+import { ArgoCdRequests } from 'src/argocd/argocd.requests';
 import { EnvReferencesService } from 'src/deploy-agent/env-references.service';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
 import { ENV_NAME_PATTERN } from './_utils/constants/service-patterns';
@@ -39,6 +44,8 @@ import {
 import { DeployAgentRepository } from 'src/deploy-agent/deploy-agent.repository';
 import { fitsQuota, PROJECT_QUOTAS, projectUsage } from './sizes';
 
+const LOGS_TAIL = 200;
+
 @Injectable()
 export class ServicesService {
   private readonly logger = new Logger(ServicesService.name);
@@ -52,6 +59,7 @@ export class ServicesService {
     private readonly argoCdSync: ArgoCdSyncService,
     private readonly envReferences: EnvReferencesService,
     private readonly deployments: DeployAgentRepository,
+    private readonly argoCdRequests: ArgoCdRequests,
     configService: ConfigService<EnvironmentVariables, true>,
   ) {
     const { K8S_BASE_DOMAIN, BACKEND_INTERNAL_URL } =
@@ -264,6 +272,43 @@ export class ServicesService {
       : service.ports[0];
     if (!port) throw new NotFoundException('PORT_NOT_FOUND');
     return port.port;
+  };
+
+  /** An image service's output; a code service has one log per deployment. */
+  logs = async (
+    project: ProjectDocument,
+    name: string,
+    user: LogtoUserWithOrganizations,
+  ): Promise<string> => {
+    // An app may print its secrets: logs go to who may deploy, not viewers.
+    this.assertCanDeploy(project, user);
+    const projectId = project._id.toString();
+    const service = (await this.repository.findByProject(projectId)).find(
+      (candidate) => candidate.name === name,
+    );
+    if (!service) throw new NotFoundException('SERVICE_NOT_FOUND');
+    if (!service.image) {
+      throw new BadRequestException({
+        code: 'SERVICE_IS_CODE',
+        message: 'Read the logs of one of its deployments instead.',
+      });
+    }
+    const namespace = projectNamespace(projectId);
+    try {
+      return await this.argoCdRequests.getPodLogs(
+        `${namespace}-${name}`,
+        { namespace, podName: `${name}-0`, container: 'service' },
+        LOGS_TAIL,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Logs of ${name} in project ${projectId} failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new ServiceUnavailableException({
+        code: 'LOGS_UNAVAILABLE',
+        message: 'The logs cannot be read yet: the service may still start.',
+      });
+    }
   };
 
   private assertCanDeploy(

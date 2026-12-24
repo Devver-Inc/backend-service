@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -80,6 +81,37 @@ export class ServicesController {
       await this.projectsService.assertProjectAccess(projectId, user),
       name,
       dto,
+      user,
+    );
+  }
+
+  @Protect({ roles: [UserRoleEnum.ADMIN, UserRoleEnum.DEVELOPER] })
+  @Get(':name/logs')
+  @Header('Content-Type', 'text/plain; charset=utf-8')
+  @ApiOperation({
+    summary: 'Last 200 log lines of an image service',
+    description:
+      'Of its last run when it keeps crashing. When it never started, the reason (image not found).',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'SERVICE_IS_CODE: use the logs of its deployments',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'SERVICE_NOT_FOUND',
+  })
+  @ApiResponse({
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    description: 'LOGS_UNAVAILABLE: the service has no pod yet',
+  })
+  async logs(
+    @Param() { projectId, name }: ServiceParamsDto,
+    @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
+  ): Promise<string> {
+    return this.servicesService.logs(
+      await this.projectsService.assertProjectAccess(projectId, user),
+      name,
       user,
     );
   }

@@ -13,12 +13,15 @@ export const PROJECT_QUOTAS: Record<Size, Usage> = {
   l: { memoryMi: 16384, cpuMillis: 4000, diskGi: 100 },
 };
 
-/** The git pod is ours, not the project's: added to the namespace's quota, never to the usage. */
+// The git pod and the agent inside each code pod are ours, not the project's:
+// added to the namespace's quota, never to the usage.
 export const GIT_USAGE: Usage = {
   memoryMi: 512,
   cpuMillis: 125,
   diskGi: 5,
 };
+/** Measured at 50 to 65 Mi, on top of the memory of the service's size. */
+export const AGENT_MEMORY_MI = 128;
 
 export const SERVICE_SIZES: Record<
   Size,

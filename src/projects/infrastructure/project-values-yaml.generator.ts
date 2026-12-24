@@ -1,7 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { dump } from 'js-yaml';
 import { Size } from '../project.types';
-import { CPU_BURST, GIT_USAGE, PROJECT_QUOTAS } from '../sizes';
+import {
+  AGENT_MEMORY_MI,
+  CPU_BURST,
+  GIT_USAGE,
+  PROJECT_QUOTAS,
+  SERVICE_SIZES,
+} from '../sizes';
 import { DEFAULT_STORAGE_CLASS } from './deployment.constants';
 
 /**
@@ -21,6 +27,9 @@ export class ProjectValuesYamlGenerator {
   ): string {
     const quota = PROJECT_QUOTAS[project.size];
     const { memoryMi, cpuMillis, diskGi } = GIT_USAGE;
+    // As many agents as the project can hold services, all of the smallest size.
+    const agentsMi =
+      (quota.memoryMi / SERVICE_SIZES.s.memoryMi) * AGENT_MEMORY_MI;
 
     return dump({
       // organization.domain comes from the ApplicationSet (the cluster's domain).
@@ -36,9 +45,9 @@ export class ProjectValuesYamlGenerator {
           DEVVER_PROJECT_ID: project.id,
         },
       },
-      // ResourceQuota of the namespace: the project's size plus the git pod.
+      // ResourceQuota of the namespace: the project's size plus what is ours.
       quota: {
-        memory: `${quota.memoryMi + memoryMi}Mi`,
+        memory: `${quota.memoryMi + memoryMi + agentsMi}Mi`,
         cpu: `${quota.cpuMillis + cpuMillis}m`,
         storage: `${quota.diskGi + diskGi}Gi`,
       },
