@@ -41,6 +41,8 @@ async function bootstrap() {
     });
 
   app.set('query parser', 'extended');
+  // Traefik, the only way in: `request.ip` is then the caller's address.
+  app.set('trust proxy', 1);
 
   const config = new DocumentBuilder()
     .setTitle('Devver API')

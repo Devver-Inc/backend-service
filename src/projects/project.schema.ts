@@ -1,25 +1,12 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 import {
-  DatabaseSize,
-  DatabaseType,
   ManifestStatus,
   OverlayCommentPermission,
+  Size,
 } from './project.types';
 
 export type ProjectDocument = HydratedDocument<Project>;
-
-@Schema({ _id: false })
-export class MachineConfiguration {
-  @Prop({ required: true, min: 0.5, max: 2, default: 0.5 })
-  cpuCores: number;
-
-  @Prop({ required: true, min: 0.5, max: 2, default: 0.5 })
-  ram: number;
-}
-
-export const MachineConfigurationSchema =
-  SchemaFactory.createForClass(MachineConfiguration);
 
 @Schema({ _id: false })
 export class OverlayAccessControl {
@@ -47,45 +34,6 @@ export class DeploymentConfig {
 export const DeploymentConfigSchema =
   SchemaFactory.createForClass(DeploymentConfig);
 
-@Schema({ _id: false })
-export class DatabaseDeploymentConfig {
-  @Prop({ type: String, required: true })
-  name: string;
-
-  @Prop({
-    type: String,
-    enum: Object.values(DatabaseType),
-    required: true,
-  })
-  type: DatabaseType;
-
-  @Prop({ type: Boolean, required: true, default: false })
-  enabled: boolean;
-
-  @Prop({
-    type: String,
-    enum: Object.values(ManifestStatus),
-    default: ManifestStatus.PENDING,
-  })
-  manifestStatus: ManifestStatus;
-
-  @Prop({ type: String, required: true })
-  version: string;
-
-  @Prop({ type: String, required: true })
-  tag: string;
-
-  @Prop({ type: String, enum: Object.values(DatabaseSize), required: true })
-  size: DatabaseSize;
-
-  @Prop({ type: String, required: true })
-  disk: string;
-}
-
-export const DatabaseDeploymentConfigSchema = SchemaFactory.createForClass(
-  DatabaseDeploymentConfig,
-);
-
 @Schema({ timestamps: true })
 export class Project {
   @Prop({ required: true, minlength: 1, maxlength: 128 })
@@ -100,20 +48,21 @@ export class Project {
   @Prop({ required: true })
   createdBy: string;
 
-  @Prop({ type: MachineConfigurationSchema, required: true })
-  machineConfiguration: MachineConfiguration;
+  @Prop({ type: String, enum: Object.values(Size), default: Size.S })
+  size: Size;
 
   @Prop({ type: [String], default: [] })
   teamMemberIds: string[];
+
+  /** Names only: each value lives in Vault, under vaultPaths.secret(projectId, name). */
+  @Prop({ type: [String], default: [] })
+  secretNames: string[];
 
   @Prop({ type: OverlayAccessControlSchema, required: true })
   overlayAccessControl: OverlayAccessControl;
 
   @Prop({ type: DeploymentConfigSchema, required: false })
   deploymentConfig?: DeploymentConfig;
-
-  @Prop({ type: [DatabaseDeploymentConfigSchema], required: false })
-  databaseConfigurations?: DatabaseDeploymentConfig[];
 
   createdAt: Date;
   updatedAt: Date;

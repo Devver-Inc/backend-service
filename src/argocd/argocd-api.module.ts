@@ -5,7 +5,7 @@ import { ArgoCdSyncService } from './argocd-sync.service';
 
 /** Argo API calls only, so ProjectsModule can use them without importing ArgocdModule. */
 @Module({
-  imports: [HttpModule],
+  imports: [HttpModule.register({ timeout: 15_000 })],
   providers: [ArgoCdRequests, ArgoCdSyncService],
   exports: [ArgoCdRequests, ArgoCdSyncService],
 })

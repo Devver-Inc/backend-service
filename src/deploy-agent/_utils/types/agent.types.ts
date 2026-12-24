@@ -1,15 +1,13 @@
 // Mirror of the agent's contract (deploy-agent/agent/src/contract.ts).
 
-export type ServiceName = 'web' | 'api';
-
 export interface ServiceConfig {
   root?: string;
   install?: string;
   build?: string;
   start?: string;
+  /** No HTTP server, so no URL. */
+  worker?: boolean;
 }
-
-export type Services = Partial<Record<ServiceName, ServiceConfig>>;
 
 export interface PutDeploymentBody {
   repo: string;
@@ -39,4 +37,9 @@ export interface AgentError {
 
 export type DeploymentAction = 'start' | 'stop' | 'restart';
 
-export type ReconcileItem = PutDeploymentBody & { id: string };
+export type ReconcileItem = PutDeploymentBody & {
+  id: string;
+  stopped: boolean;
+  /** Its deploy never reported an end: the agent keeps it only if it has it. */
+  preparing: boolean;
+};

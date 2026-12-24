@@ -1,6 +1,8 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsEnum,
   IsNotEmpty,
   IsString,
   MaxLength,
@@ -8,8 +10,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Optional } from 'class-validator-extended';
-import { DatabaseConfigurationDto } from './database-configuration.dto';
-import { MachineConfigurationDto } from './machine-configuration.dto';
+import { Size } from 'src/projects/project.types';
 import { OverlayAccessControlDto } from './overlay-access-control.dto';
 
 export class CreateProjectDto {
@@ -24,9 +25,14 @@ export class CreateProjectDto {
   @MaxLength(256)
   description?: string;
 
-  @ValidateNested()
-  @Type(() => MachineConfigurationDto)
-  machineConfiguration: MachineConfigurationDto;
+  @ApiPropertyOptional({
+    enum: Size,
+    default: Size.S,
+    description: 'Resources shared by everything the project runs',
+  })
+  @Optional()
+  @IsEnum(Size)
+  size?: Size;
 
   @IsArray()
   @IsString({ each: true })
@@ -35,10 +41,4 @@ export class CreateProjectDto {
   @ValidateNested()
   @Type(() => OverlayAccessControlDto)
   overlayAccessControl: OverlayAccessControlDto;
-
-  @Optional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => DatabaseConfigurationDto)
-  databaseConfigurations?: DatabaseConfigurationDto[];
 }

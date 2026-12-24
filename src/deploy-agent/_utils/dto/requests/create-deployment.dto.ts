@@ -1,28 +1,31 @@
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  ArrayUnique,
   IsBoolean,
-  IsArray,
-  IsEnum,
-  IsNotEmpty,
+  IsDefined,
   IsOptional,
   IsString,
   Matches,
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { DatabaseLink, DatabaseType } from 'src/projects/project.types';
+import { SERVICE_NAME_PATTERN } from 'src/projects/_utils/constants/service-patterns';
 import {
   BRANCH_PATTERN,
   COMMIT_PATTERN,
   ROOT_COMMIT_PATTERN,
 } from '../../constants/validation-patterns';
-import { ServiceConfig, Services } from '../../types/agent.types';
-import { ExactlyOneService } from '../../validators/exactly-one-service.validator';
+import { ServiceConfig } from '../../types/agent.types';
 import { IsStringRecord } from '../../validators/is-string-record.validator';
 
-export class ServiceConfigDto implements ServiceConfig {
+export class DeployServiceDto implements ServiceConfig {
+  @ApiProperty({
+    example: 'web',
+    description: 'Any name; its first deploy creates the service',
+  })
+  @Matches(SERVICE_NAME_PATTERN, { message: 'INVALID_SERVICE_NAME' })
+  name: string;
+
   @ApiPropertyOptional({ example: './apps/api' })
   @IsOptional()
   @IsString()
@@ -44,36 +47,14 @@ export class ServiceConfigDto implements ServiceConfig {
   @IsString()
   @MinLength(1)
   start?: string;
-}
 
-export class ServicesDto implements Services {
-  @ApiPropertyOptional({ type: () => ServiceConfigDto })
+  @ApiPropertyOptional({
+    description:
+      'A process without an HTTP server (queue consumer, cron): it gets no URL, and is ready once it has run for 5 seconds',
+  })
   @IsOptional()
-  @ValidateNested()
-  @Type(() => ServiceConfigDto)
-  api?: ServiceConfigDto;
-
-  @ApiPropertyOptional({ type: () => ServiceConfigDto })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ServiceConfigDto)
-  web?: ServiceConfigDto;
-}
-
-export class DatabaseLinkDto implements DatabaseLink {
-  @ApiProperty({ example: 'DATABASE_URL' })
-  @IsString()
-  @Matches(/^[A-Za-z_][A-Za-z0-9_]*$/, { message: 'INVALID_ENV_NAME' })
-  env: string;
-
-  @ApiProperty({ enum: DatabaseType, example: DatabaseType.MONGO })
-  @IsEnum(DatabaseType)
-  engine: DatabaseType;
-
-  @ApiProperty({ example: 'myapp_prod' })
-  @IsString()
-  @IsNotEmpty()
-  database: string;
+  @IsBoolean()
+  worker?: boolean;
 }
 
 export class CreateAgentDeploymentDto {
@@ -92,7 +73,7 @@ export class CreateAgentDeploymentDto {
 
   @ApiPropertyOptional({
     description:
-      'Replace the nearest deployed ancestor of the same service instead of creating a new deployment; with none, it is a new one',
+      'Replace the nearest deployed ancestor of the same service and branch instead of creating a new deployment; with none, it is a new one',
   })
   @IsOptional()
   @IsBoolean()
@@ -108,34 +89,21 @@ export class CreateAgentDeploymentDto {
   @Matches(BRANCH_PATTERN, { message: 'INVALID_BRANCH' })
   branch?: string;
 
-  @ApiProperty({ type: () => ServicesDto })
-  @ExactlyOneService()
+  @ApiProperty({ type: () => DeployServiceDto })
+  @IsDefined()
   @ValidateNested()
-  @Type(() => ServicesDto)
-  service: ServicesDto;
-
-  @ApiPropertyOptional({
-    type: () => DatabaseLinkDto,
-    isArray: true,
-    example: [
-      {
-        env: 'DATABASE_URL',
-        engine: DatabaseType.MONGO,
-        database: 'myapp_prod',
-      },
-    ],
-  })
-  @IsOptional()
-  @IsArray()
-  @ArrayUnique((link: DatabaseLinkDto) => link.env)
-  @ValidateNested({ each: true })
-  @Type(() => DatabaseLinkDto)
-  dbLinks?: DatabaseLinkDto[];
+  @Type(() => DeployServiceDto)
+  service: DeployServiceDto;
 
   @ApiPropertyOptional({
     type: 'object',
     additionalProperties: { type: 'string' },
-    example: { NODE_ENV: 'production', PORT: '3000' },
+    description:
+      'Values may use `${secret.NAME}` and `${<service>.url}` (same branch, else main)',
+    example: {
+      DATABASE_URL: 'postgres://app:${secret.DB_PASSWORD}@db:5432/app',
+      API_URL: '${api.url}',
+    },
   })
   @IsOptional()
   @IsStringRecord()

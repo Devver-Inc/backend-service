@@ -4,32 +4,39 @@ export enum ManifestStatus {
   FAILED = 'failed',
 }
 
-export enum DatabaseType {
-  MONGO = 'mongo',
-  POSTGRES = 'postgres',
-  VALKEY = 'valkey',
-}
-
-export enum DatabaseSize {
+export enum Size {
   S = 's',
   M = 'm',
   L = 'l',
 }
 
-export interface DatabaseLink {
-  env: string;
-  engine: DatabaseType;
-  database: string;
+export interface ServicePort {
+  name: string;
+  port: number;
+  public: boolean;
+}
+
+export interface ServiceVolume {
+  path: string;
+  size: string;
+}
+
+export interface ServiceSpec {
+  name: string;
+  /** null: the service runs the project's own code, in its agent. */
+  image: string | null;
+  size: Size;
+  ports: ServicePort[];
+  volume: ServiceVolume | null;
+  links: string[];
+  command: string[];
+  args: string[];
+  envNames: string[];
 }
 
 export enum OverlayCommentPermission {
   TEAM_ONLY = 'team_only',
   EMAIL_REQUIRED = 'email_required',
-}
-
-export interface MachineConfiguration {
-  cpuCores: number;
-  ram: number;
 }
 
 export interface OverlayAccessControl {
@@ -40,37 +47,17 @@ export interface DeploymentConfig {
   manifestStatus: ManifestStatus;
 }
 
-export interface DatabaseDeploymentConfig {
-  name: string;
-  type: DatabaseType;
-  enabled: boolean;
-  manifestStatus: ManifestStatus;
-  version: string;
-  /** Kept with the database: a version can leave the catalog while bases still run it. */
-  tag: string;
-  size: DatabaseSize;
-  /** Set at creation: a StatefulSet's volume claim cannot change afterwards. */
-  disk: string;
-}
-
-export interface DatabaseRequest {
-  type: DatabaseType;
-  version?: string;
-  size?: DatabaseSize;
-}
-
 export interface CreateProjectData {
   name: string;
   description?: string;
-  machineConfiguration?: MachineConfiguration;
+  size?: Size;
   teamMemberIds?: string[];
   overlayAccessControl: OverlayAccessControl;
-  databaseConfigurations?: DatabaseRequest[];
 }
 
 export interface UpdateProjectData {
   description?: string;
-  machineConfiguration?: Partial<MachineConfiguration>;
+  size?: Size;
   overlayAccessControl?: Partial<OverlayAccessControl>;
 }
 
@@ -84,9 +71,8 @@ export interface ProjectDomainProps {
   description?: string;
   organizationId: string;
   createdBy: string;
-  machineConfiguration: MachineConfiguration;
+  size: Size;
   teamMemberIds: string[];
   overlayAccessControl: OverlayAccessControl;
   deploymentConfig?: DeploymentConfig;
-  databaseConfigurations?: DatabaseDeploymentConfig[];
 }

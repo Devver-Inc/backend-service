@@ -1,11 +1,12 @@
 import { HttpStatus, Injectable, Logger, MessageEvent } from '@nestjs/common';
 import { isAxiosError } from 'axios';
-import { interval, merge, Observable, share } from 'rxjs';
+import { interval, merge, Observable } from 'rxjs';
 import {
   distinctUntilChanged,
   filter,
   finalize,
   map,
+  shareReplay,
   startWith,
   switchMap,
 } from 'rxjs/operators';
@@ -20,14 +21,12 @@ import {
 } from './_utils/constants/argocd.constants';
 import { DeployAgentService } from 'src/deploy-agent/deploy-agent.service';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
-import { ProjectsService } from 'src/projects/projects.service';
+import { ServicesService } from 'src/projects/services.service';
 import { projectNamespace } from 'src/_utils/functions/project-keys.function';
-import { ProjectDocument } from 'src/projects/project.schema';
-import { DatabaseType } from 'src/projects/project.types';
 
-interface DatabaseApp {
+interface ServiceApp {
   appName: string;
-  type: DatabaseType;
+  name: string;
 }
 
 const POLLING_INTERVAL_MS = 5_000;
@@ -41,7 +40,7 @@ export class ArgoCdSseService {
   constructor(
     private readonly argoCdRequests: ArgoCdRequests,
     private readonly deployAgentService: DeployAgentService,
-    private readonly projectsService: ProjectsService,
+    private readonly servicesService: ServicesService,
   ) {}
 
   async getStatusByProject(
@@ -53,8 +52,7 @@ export class ArgoCdSseService {
       user,
     );
     const probe = this.buildProbe(projectId);
-    const project = await this.projectsService.findProjectById(projectId);
-    return this.getCurrentStatus(appName, probe, this.databaseApps(project));
+    return this.getCurrentStatus(projectId, appName, probe);
   }
 
   async watchStatusByProject(
@@ -66,8 +64,7 @@ export class ArgoCdSseService {
       user,
     );
     const probe = this.buildProbe(projectId);
-    const project = await this.projectsService.findProjectById(projectId);
-    return this.watchStatus(appName, probe, this.databaseApps(project));
+    return this.watchStatus(projectId, appName, probe);
   }
 
   // Bound to the project only: the stream is shared by every subscriber.
@@ -76,24 +73,24 @@ export class ArgoCdSseService {
   }
 
   private getCurrentStatus = async (
+    projectId: string,
     appName: string,
     probe?: () => Promise<boolean>,
-    databases: DatabaseApp[] = [],
   ): Promise<ArgoDeploymentStatusEvent> => {
-    const application = this.toApplicationStatus(
-      await this.argoCdRequests.getApplicationStatus(appName),
-      'application',
-    );
-    const applications = [application];
-
-    for (const database of databases) {
-      applications.push(
-        await this.getOptionalApplicationStatus(
-          database.appName,
-          database.type,
+    const [application, services] = await Promise.all([
+      this.argoCdRequests
+        .getApplicationStatus(appName)
+        .then((app) => this.toApplicationStatus(app, 'application')),
+      // Read each time: a service may be added while someone watches.
+      this.serviceApps(projectId).then((apps) =>
+        Promise.all(
+          apps.map((app) =>
+            this.getOptionalApplicationStatus(app.appName, app.name),
+          ),
         ),
-      );
-    }
+      ),
+    ]);
+    const applications = [application, ...services];
 
     const healthStatus = this.resolveHealthStatus(
       applications.map((item) => item.healthStatus),
@@ -122,18 +119,17 @@ export class ArgoCdSseService {
   };
 
   private watchStatus(
+    projectId: string,
     appName: string,
     probe?: () => Promise<boolean>,
-    databases: DatabaseApp[] = [],
   ): Observable<MessageEvent> {
-    const streamKey = [appName, ...databases.map((d) => d.appName)].join(':');
-    const existing = this.streams.get(streamKey);
+    const existing = this.streams.get(appName);
     if (existing) return existing;
 
     const status$ = interval(POLLING_INTERVAL_MS).pipe(
       startWith(0),
       switchMap(() =>
-        this.getCurrentStatus(appName, probe, databases).catch((err) => {
+        this.getCurrentStatus(projectId, appName, probe).catch((err) => {
           this.logger.warn(
             `Failed to fetch ArgoCD status for "${appName}": ${err instanceof Error ? err.message : String(err)}`,
           );
@@ -152,30 +148,28 @@ export class ArgoCdSseService {
       ),
       filter((event): event is ArgoDeploymentStatusEvent => event !== null),
       map((event): MessageEvent => ({ data: event })),
+      finalize(() => this.streams.delete(appName)),
+      // Someone who joins later gets the current status, not only the next change.
+      shareReplay({ bufferSize: 1, refCount: true }),
     );
 
     const heartbeat$ = interval(HEARTBEAT_INTERVAL_MS).pipe(
       map((): MessageEvent => ({ type: 'ping', data: '' })),
     );
 
-    const stream$ = merge(status$, heartbeat$).pipe(
-      finalize(() => this.streams.delete(streamKey)),
-      share({ resetOnRefCountZero: true }),
-    );
+    const stream$ = merge(status$, heartbeat$);
 
-    this.streams.set(streamKey, stream$);
+    this.streams.set(appName, stream$);
 
     return stream$;
   }
 
-  private databaseApps(project: ProjectDocument): DatabaseApp[] {
-    const namespace = projectNamespace(project._id.toString());
-    return (project.databaseConfigurations ?? [])
-      .filter((database) => database.enabled)
-      .map((database) => ({
-        appName: `${namespace}-${database.name}`,
-        type: database.type,
-      }));
+  private async serviceApps(projectId: string): Promise<ServiceApp[]> {
+    const services = await this.servicesService.manifests(projectId);
+    return services.map(({ name, manifest }) => ({
+      appName: `${projectNamespace(projectId)}-${manifest}`,
+      name,
+    }));
   }
 
   private toApplicationStatus(
@@ -194,7 +188,7 @@ export class ArgoCdSseService {
 
   private async getOptionalApplicationStatus(
     appName: string,
-    type: DatabaseType,
+    type: string,
   ): Promise<ArgoApplicationDeploymentStatus> {
     try {
       return this.toApplicationStatus(

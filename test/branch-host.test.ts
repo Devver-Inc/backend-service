@@ -15,9 +15,12 @@ test('a branch becomes a lowercase slug with single dashes', () => {
 
 test('a long branch is cut and hashed, and the label fits DNS', () => {
   const long = 'feature/a-very-long-branch-name-that-goes-on-and-on';
-  const host = branchHost(long, 'api', PROJECT, 'preview.x');
+  const host = branchHost(long, 'abcdefghijklmno', PROJECT, 'preview.x');
   assert.ok(label(host).length <= 63);
-  assert.notEqual(host, branchHost(`${long}-2`, 'api', PROJECT, 'preview.x'));
+  assert.notEqual(
+    host,
+    branchHost(`${long}-2`, 'abcdefghijklmno', PROJECT, 'preview.x'),
+  );
 });
 
 test('a branch with no usable character still gets a host', () => {

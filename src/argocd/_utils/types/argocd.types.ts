@@ -68,7 +68,7 @@ export class ArgoDeploymentStatusEvent {
     type: () => ArgoApplicationDeploymentStatus,
     isArray: true,
     description:
-      'ArgoCD applications that compose the project deployment, including MongoDB when enabled.',
+      'ArgoCD applications of the project: the deploy agent (`application`), then each image service by name',
   })
   applications: ArgoApplicationDeploymentStatus[];
 }

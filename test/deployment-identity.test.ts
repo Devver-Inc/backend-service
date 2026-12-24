@@ -9,13 +9,21 @@ const PROJECT_ID = '6650a1b2c3d4e5f6a7b8c9d0';
 const ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 test('every deploy gets a new id whose host fits one DNS label', () => {
-  const a = deploymentIdentity(PROJECT_ID, 'preview.devver.app');
-  const b = deploymentIdentity(PROJECT_ID, 'preview.devver.app');
+  const a = deploymentIdentity(
+    PROJECT_ID,
+    'abcdefghijklmno',
+    'preview.devver.app',
+  );
+  const b = deploymentIdentity(
+    PROJECT_ID,
+    'abcdefghijklmno',
+    'preview.devver.app',
+  );
   assert.notEqual(a.id, b.id);
   assert.match(a.id, ID);
   const label = a.host.split('.')[0];
   assert.ok(label.length <= 63, label);
-  assert.equal(label, `${a.id}--${PROJECT_ID}`);
+  assert.equal(label, `${a.id.slice(0, 13)}--abcdefghijklmno--${PROJECT_ID}`);
 });
 
 test('a failure is in the phase after the last one reported', () => {

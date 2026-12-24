@@ -1,16 +1,13 @@
 import { UserRoleEnum } from 'src/logto/_utils/enums/permissions.enum';
-import { DATABASE_CATALOG, DEFAULT_DATABASE_SIZE } from './database-catalog';
 import {
   CommentAuthorization,
   CreateProjectData,
-  DatabaseDeploymentConfig,
-  DatabaseRequest,
   DeploymentConfig,
-  MachineConfiguration,
   ManifestStatus,
   OverlayAccessControl,
   OverlayCommentPermission,
   ProjectDomainProps,
+  Size,
   UpdateProjectData,
 } from './project.types';
 
@@ -19,22 +16,20 @@ export class ProjectDomain {
   readonly description?: string;
   readonly organizationId: string;
   readonly createdBy: string;
-  readonly machineConfiguration: MachineConfiguration;
+  readonly size: Size;
   readonly teamMemberIds: string[];
   readonly overlayAccessControl: OverlayAccessControl;
   readonly deploymentConfig?: DeploymentConfig;
-  readonly databaseConfigurations?: DatabaseDeploymentConfig[];
 
   private constructor(props: ProjectDomainProps) {
     this.name = props.name;
     this.description = props.description;
     this.organizationId = props.organizationId;
     this.createdBy = props.createdBy;
-    this.machineConfiguration = props.machineConfiguration;
+    this.size = props.size;
     this.teamMemberIds = props.teamMemberIds;
     this.overlayAccessControl = props.overlayAccessControl;
     this.deploymentConfig = props.deploymentConfig;
-    this.databaseConfigurations = props.databaseConfigurations;
   }
 
   static create(
@@ -46,54 +41,20 @@ export class ProjectDomain {
       manifestStatus: ManifestStatus.PENDING,
     };
 
-    const databaseConfigurations = dto.databaseConfigurations?.map(
-      ProjectDomain.database,
-    );
-
     return new ProjectDomain({
       name: dto.name,
       description: dto.description,
       organizationId,
       createdBy: userId,
-      machineConfiguration: {
-        cpuCores: dto.machineConfiguration?.cpuCores ?? 0.5,
-        ram: dto.machineConfiguration?.ram ?? 0.5,
-      },
+      size: dto.size ?? Size.S,
       teamMemberIds: dto.teamMemberIds ?? [],
       overlayAccessControl: dto.overlayAccessControl,
       deploymentConfig,
-      databaseConfigurations,
     });
   }
 
   static from(props: ProjectDomainProps): ProjectDomain {
     return new ProjectDomain(props);
-  }
-
-  static database(request: DatabaseRequest): DatabaseDeploymentConfig {
-    const catalog = DATABASE_CATALOG[request.type];
-    const size = request.size ?? DEFAULT_DATABASE_SIZE;
-    const version = request.version ?? catalog.default;
-    return {
-      name: request.type,
-      type: request.type,
-      enabled: true,
-      manifestStatus: ManifestStatus.PENDING,
-      version,
-      tag: catalog.versions[version].tag,
-      size,
-      disk: catalog.sizes[size].disk,
-    };
-  }
-
-  addDatabase(request: DatabaseRequest): ProjectDomain {
-    return new ProjectDomain({
-      ...this,
-      databaseConfigurations: [
-        ...(this.databaseConfigurations ?? []),
-        ProjectDomain.database(request),
-      ],
-    });
   }
 
   isTeamMember(userId: string): boolean {
@@ -164,9 +125,7 @@ export class ProjectDomain {
     return new ProjectDomain({
       ...this,
       description: dto.description ?? this.description,
-      machineConfiguration: dto.machineConfiguration
-        ? { ...this.machineConfiguration, ...dto.machineConfiguration }
-        : this.machineConfiguration,
+      size: dto.size ?? this.size,
       overlayAccessControl: dto.overlayAccessControl
         ? { ...this.overlayAccessControl, ...dto.overlayAccessControl }
         : this.overlayAccessControl,

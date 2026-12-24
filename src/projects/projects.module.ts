@@ -8,11 +8,17 @@ import { ProjectsExceptions } from './_utils/errors/projects-exceptions';
 import { ProjectsMapper } from './project.mapper';
 import { Project, ProjectSchema } from './project.schema';
 import { Comment, CommentSchema } from 'src/comments/comments.schema';
-import { DatabasesController, ProjectsController } from './projects.controller';
+import { UsageHour, UsageHourSchema } from 'src/dashboard/usage-hour.schema';
+import { Service, ServiceSchema } from './service.schema';
+import { ServicesController } from './services.controller';
+import { ServicesRepository } from './services.repository';
+import { ServicesService } from './services.service';
+import { ProjectsController } from './projects.controller';
 import { ProjectsRepository } from './projects.repository';
 import { ProjectsService } from './projects.service';
 import { ProjectValuesYamlGenerator } from './infrastructure/project-values-yaml.generator';
-import { DatabasesService } from './databases.service';
+import { SecretsController } from './secrets.controller';
+import { SecretsService } from './secrets.service';
 import { TunnelService } from './tunnel.service';
 
 @Module({
@@ -21,21 +27,30 @@ import { TunnelService } from './tunnel.service';
     MongooseModule.forFeature([
       { name: Project.name, schema: ProjectSchema },
       { name: Comment.name, schema: CommentSchema },
+      { name: Service.name, schema: ServiceSchema },
+      { name: UsageHour.name, schema: UsageHourSchema },
     ]),
     forwardRef(() => LogtoModule),
     forwardRef(() => UsersModule),
     forwardRef(() => DeployAgentModule),
   ],
-  controllers: [ProjectsController, DatabasesController],
+  controllers: [ProjectsController, ServicesController, SecretsController],
   providers: [
     ProjectsService,
     ProjectsRepository,
     ProjectsMapper,
     ProjectsExceptions,
     ProjectValuesYamlGenerator,
-    DatabasesService,
+    ServicesService,
+    ServicesRepository,
+    SecretsService,
     TunnelService,
   ],
-  exports: [ProjectsService, ProjectsMapper],
+  exports: [
+    ProjectsService,
+    ProjectsMapper,
+    ServicesService,
+    ServicesRepository,
+  ],
 })
 export class ProjectsModule {}

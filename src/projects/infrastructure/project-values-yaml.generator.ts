@@ -1,14 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { dump } from 'js-yaml';
-import { MachineConfiguration } from '../project.types';
+import { Size } from '../project.types';
+import {
+  AGENT_MEMORY_MI,
+  CPU_BURST,
+  GIT_USAGE,
+  PROJECT_QUOTAS,
+  SERVICE_SIZES,
+} from '../sizes';
 import { DEFAULT_STORAGE_CLASS } from './deployment.constants';
 
-export interface AgentValuesConfig {
-  previewDomain: string;
-  backendUrl: string;
-}
-
 /**
+ * The project's namespace and its git pod.
  * Non-secret values only. DEVVER_SECRET comes from Vault (vaultPaths.agent)
  * through the chart's ExternalSecret.
  */
@@ -18,13 +21,15 @@ export class ProjectValuesYamlGenerator {
     project: {
       id: string;
       name: string;
-      machineConfiguration: MachineConfiguration;
+      size: Size;
     },
     organization: { id: string; name: string },
-    config: AgentValuesConfig,
   ): string {
-    const memory = `${Math.round(project.machineConfiguration.ram * 1024)}Mi`;
-    const cpu = `${Math.round(project.machineConfiguration.cpuCores * 1000)}m`;
+    const quota = PROJECT_QUOTAS[project.size];
+    const { memoryMi, cpuMillis, diskGi } = GIT_USAGE;
+    // As many agents as the project can hold services, all of the smallest size.
+    const agentsMi =
+      (quota.memoryMi / SERVICE_SIZES.s.memoryMi) * AGENT_MEMORY_MI;
 
     return dump({
       // organization.domain comes from the ApplicationSet (the cluster's domain).
@@ -38,27 +43,23 @@ export class ProjectValuesYamlGenerator {
         args: [],
         env: {
           DEVVER_PROJECT_ID: project.id,
-          DEVVER_ORGANIZATION_ID: organization.id,
-          DEVVER_PREVIEW_DOMAIN: config.previewDomain,
-          DEVVER_WIDGET_URL:
-            'https://cdn.jsdelivr.net/gh/Devver-Inc/overlay@dev/public/devver-overlay.iife.js', // TODO: change to main when ready
-          DEVVER_BACKEND_URL: config.backendUrl,
         },
       },
+      // ResourceQuota of the namespace: the project's size plus what is ours.
+      quota: {
+        memory: `${quota.memoryMi + memoryMi + agentsMi}Mi`,
+        cpu: `${quota.cpuMillis + cpuMillis}m`,
+        storage: `${quota.diskGi + diskGi}Gi`,
+      },
       resources: {
-        requests: { memory, cpu },
-        limits: { memory: '2Gi', cpu: '2000m' },
+        requests: { memory: `${memoryMi / 2}Mi`, cpu: `${cpuMillis}m` },
+        limits: { memory: `${memoryMi}Mi`, cpu: `${cpuMillis * CPU_BURST}m` },
       },
       persistence: {
         enabled: true,
         app: {
-          size: '5Gi',
+          size: `${diskGi}Gi`,
           mountPath: '/app',
-          storageClass: DEFAULT_STORAGE_CLASS,
-        },
-        root: {
-          size: '5Gi',
-          mountPath: '/root',
           storageClass: DEFAULT_STORAGE_CLASS,
         },
       },

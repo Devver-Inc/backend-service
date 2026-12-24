@@ -24,6 +24,7 @@ export class DeployAgentRepository {
     deploymentId: string,
     status: DeploymentRecordStatus,
     stage: string | null = null,
+    deployedAt = new Date(),
   ): Promise<void> =>
     this.deploymentModel
       .updateOne(
@@ -32,7 +33,7 @@ export class DeployAgentRepository {
           $set: {
             status,
             stage,
-            ...(status === 'ready' && { deployedAt: new Date() }),
+            ...(status === 'ready' && { deployedAt }),
           },
         },
       )
@@ -44,7 +45,7 @@ export class DeployAgentRepository {
     deploymentId: string,
     code: Pick<
       NewDeploymentData,
-      'commit' | 'serviceName' | 'service' | 'dbLinks' | 'branch'
+      'commit' | 'serviceName' | 'service' | 'branch'
     >,
   ): Promise<void> =>
     this.deploymentModel
@@ -55,10 +56,21 @@ export class DeployAgentRepository {
             ...code,
             status: 'ready',
             stage: null,
+            stopped: false,
             deployedAt: new Date(),
           },
         },
       )
+      .exec()
+      .then(() => {});
+
+  setStopped = (
+    projectId: string,
+    deploymentId: string,
+    stopped: boolean,
+  ): Promise<void> =>
+    this.deploymentModel
+      .updateOne({ projectId, deploymentId }, { $set: { stopped } })
       .exec()
       .then(() => {});
 
@@ -81,10 +93,24 @@ export class DeployAgentRepository {
 
   findDeployments = (
     filter:
-      | { projectId: string; repo?: string; status?: DeploymentRecordStatus }
+      | {
+          projectId: string;
+          repo?: string;
+          serviceName?: string;
+          status?: DeploymentRecordStatus;
+        }
       | { organizationId: string },
   ): Promise<DeploymentLean[]> =>
     this.deploymentModel.find(filter).sort({ createdAt: 1 }).lean().exec();
+
+  findReadyOfBranch = (branch: string): Promise<DeploymentLean[]> =>
+    this.deploymentModel.find({ branch, status: 'ready' }).lean().exec();
+
+  findReadyOfProjects = (projectIds: string[]): Promise<DeploymentLean[]> =>
+    this.deploymentModel
+      .find({ projectId: { $in: projectIds }, status: 'ready' })
+      .lean()
+      .exec();
 
   deleteDeployment = (projectId: string, deploymentId: string): Promise<void> =>
     this.deploymentModel
@@ -94,7 +120,9 @@ export class DeployAgentRepository {
       .then(() => {});
 
   deleteDeployments = (
-    filter: { projectId: string; repo?: string } | { organizationId: string },
+    filter:
+      | { projectId: string; serviceName?: string }
+      | { organizationId: string },
   ): Promise<void> =>
     this.deploymentModel
       .deleteMany(filter)

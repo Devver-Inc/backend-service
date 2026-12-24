@@ -1,5 +1,4 @@
-import { ServiceName, Services } from './agent.types';
-import { DatabaseLink } from 'src/projects/project.types';
+import { ServiceConfig } from './agent.types';
 
 export type DeploymentRecordStatus = 'preparing' | 'ready' | 'failed';
 
@@ -10,10 +9,9 @@ export interface NewDeploymentData {
   commit: string;
   parentDeploymentId: string | null;
   secondParentDeploymentId: string | null;
-  serviceName: ServiceName;
+  serviceName: string;
   deploymentId: string;
   host: string;
-  service: Services;
-  dbLinks?: DatabaseLink[];
+  service: ServiceConfig;
   branch?: string | null;
 }

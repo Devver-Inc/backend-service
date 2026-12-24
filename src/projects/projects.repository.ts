@@ -10,8 +10,9 @@ import { escapeRegex } from 'src/_utils/functions/escape-regex.function';
 import { ProjectsPaginatedQueryDto } from './_utils/dto/query/projects-paginated-query.dto';
 import { ProjectDomain } from './project.domain';
 import { Project, ProjectDocument } from './project.schema';
-import { DatabaseSize, ManifestStatus } from './project.types';
+import { ManifestStatus } from './project.types';
 import { LeanWithMongoId } from 'src/_utils/types';
+import { UsageHour } from 'src/dashboard/usage-hour.schema';
 
 export type ProjectLean = LeanWithMongoId<Project>;
 
@@ -22,6 +23,7 @@ export class ProjectsRepository {
   constructor(
     @InjectModel(Project.name) private projectModel: Model<Project>,
     @InjectModel(Comment.name) private commentModel: Model<Comment>,
+    @InjectModel(UsageHour.name) private usageModel: Model<UsageHour>,
   ) {}
 
   findIdsByOrganization = (organizationId: string): Promise<string[]> =>
@@ -36,6 +38,23 @@ export class ProjectsRepository {
       .deleteMany({ projectId: new Types.ObjectId(projectId) })
       .exec()
       .then(() => {});
+
+  deleteUsage = (projectId: string): Promise<void> =>
+    this.usageModel
+      .deleteMany({ projectId })
+      .exec()
+      .then(() => {});
+
+  /** All of them, or only those `memberId` is on the team of. */
+  findAllOfOrganization = (
+    organizationId: string,
+    memberId?: string,
+  ): Promise<ProjectLean[]> =>
+    this.projectModel
+      .find({ organizationId, ...(memberId && { teamMemberIds: memberId }) })
+      .sort({ name: 1 })
+      .lean()
+      .exec();
 
   create = async (domain: ProjectDomain): Promise<ProjectDocument> => {
     try {
@@ -133,6 +152,18 @@ export class ProjectsRepository {
       .exec();
   };
 
+  addSecretName = (projectId: string, name: string): Promise<void> =>
+    this.projectModel
+      .updateOne({ _id: projectId }, { $addToSet: { secretNames: name } })
+      .exec()
+      .then(() => {});
+
+  removeSecretName = (projectId: string, name: string): Promise<void> =>
+    this.projectModel
+      .updateOne({ _id: projectId }, { $pull: { secretNames: name } })
+      .exec()
+      .then(() => {});
+
   updateDeploymentManifestStatus = (
     projectId: string,
     status: ManifestStatus,
@@ -142,53 +173,6 @@ export class ProjectsRepository {
         projectId,
         { $set: { 'deploymentConfig.manifestStatus': status } },
         { returnDocument: 'after' },
-      )
-      .orFail(new NotFoundException(this.NOT_FOUND_ERROR))
-      .exec();
-
-  removeDatabase = (projectId: string, databaseName: string): Promise<void> =>
-    this.projectModel
-      .updateOne(
-        { _id: projectId },
-        { $pull: { databaseConfigurations: { name: databaseName } } },
-      )
-      .exec()
-      .then(() => {});
-
-  updateDatabaseSize = (
-    projectId: string,
-    databaseName: string,
-    size: DatabaseSize,
-  ): Promise<ProjectDocument> =>
-    this.projectModel
-      .findByIdAndUpdate(
-        projectId,
-        { $set: { 'databaseConfigurations.$[database].size': size } },
-        {
-          arrayFilters: [{ 'database.name': databaseName }],
-          returnDocument: 'after',
-        },
-      )
-      .orFail(new NotFoundException(this.NOT_FOUND_ERROR))
-      .exec();
-
-  updateDatabaseManifestStatus = (
-    projectId: string,
-    databaseName: string,
-    status: ManifestStatus,
-  ): Promise<ProjectDocument> =>
-    this.projectModel
-      .findByIdAndUpdate(
-        projectId,
-        {
-          $set: {
-            'databaseConfigurations.$[database].manifestStatus': status,
-          },
-        },
-        {
-          arrayFilters: [{ 'database.name': databaseName }],
-          returnDocument: 'after',
-        },
       )
       .orFail(new NotFoundException(this.NOT_FOUND_ERROR))
       .exec();

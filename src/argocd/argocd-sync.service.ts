@@ -10,7 +10,6 @@ const REFRESH_WAIT_MS = 30_000;
 
 export interface ProjectPublished {
   created: boolean;
-  services: string[];
   secretsChanged: boolean;
 }
 
@@ -18,8 +17,8 @@ export interface ProjectPublished {
  * Argo rereads git about every 30 s and ESO rereads Vault every 15 min, so
  * after the backend writes Vault and commits values it forces both, through
  * the Argo API only (no Kubernetes rights): sync the Application, and when
- * an existing project's secrets changed, refresh its ExternalSecret then
- * recreate the agent pod, which reads its env only at start.
+ * the secrets of a running pod changed, refresh its ExternalSecret then
+ * recreate the pod, which reads its env only at start.
  */
 @Injectable()
 export class ArgoCdSyncService {
@@ -39,11 +38,41 @@ export class ArgoCdSyncService {
   async apply(projectId: string, change: ProjectPublished): Promise<void> {
     const app = projectNamespace(projectId);
     await this.syncWhenReady(app);
-    for (const service of change.services) {
-      await this.syncWhenReady(`${app}-${service}`);
-    }
     if (!change.created && change.secretsChanged) {
-      await this.reloadAgentSecrets(app, projectNamespace(projectId));
+      // `deploy-agent-` starts the name of the Deployment's ReplicaSets.
+      await this.reloadSecrets(app, app, 'deploy-agent-env', (owner) =>
+        owner.startsWith('deploy-agent-'),
+      );
+    }
+  }
+
+  servicePublished(
+    projectId: string,
+    service: string,
+    change: { secretsChanged: boolean },
+  ): void {
+    void this.applyService(projectId, service, change).catch((error) =>
+      this.logger.error(
+        `Argo sync of ${service} in project ${projectId} failed: ${describe(error)}`,
+      ),
+    );
+  }
+
+  async applyService(
+    projectId: string,
+    service: string,
+    { secretsChanged }: { secretsChanged: boolean },
+  ): Promise<void> {
+    const namespace = projectNamespace(projectId);
+    const app = `${namespace}-${service}`;
+    await this.syncWhenReady(app);
+    if (secretsChanged) {
+      await this.reloadSecrets(
+        app,
+        namespace,
+        `${service}-env`,
+        (owner) => owner === service,
+      );
     }
   }
 
@@ -65,13 +94,15 @@ export class ArgoCdSyncService {
     }
   }
 
-  private async reloadAgentSecrets(
+  private async reloadSecrets(
     app: string,
     namespace: string,
+    secret: string,
+    owns: (owner: string) => boolean,
   ): Promise<void> {
     const externalSecret: ArgoResourceRef = {
       namespace,
-      resourceName: 'deploy-agent-env',
+      resourceName: secret,
       group: 'external-secrets.io',
       version: 'v1',
       kind: 'ExternalSecret',
@@ -90,14 +121,10 @@ export class ArgoCdSyncService {
     }
     // Not the Deployment restart action: the ApplicationSet's selfHeal reverts
     // its restartedAt annotation at once. A deleted pod is recreated by its
-    // ReplicaSet and reads the new Secret, without drifting from git.
+    // owner and reads the new Secret, without drifting from git.
     const pods = (await this.argoCdRequests.getResourceTree(app)).filter(
       (node) =>
-        node.kind === 'Pod' &&
-        node.parentRefs?.some(
-          (ref) =>
-            ref.kind === 'ReplicaSet' && ref.name.startsWith('deploy-agent-'),
-        ),
+        node.kind === 'Pod' && node.parentRefs?.some((ref) => owns(ref.name)),
     );
     for (const pod of pods) {
       await this.argoCdRequests.deleteResource(app, {

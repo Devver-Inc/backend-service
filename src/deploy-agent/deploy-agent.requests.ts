@@ -27,43 +27,18 @@ export class DeployAgentRequests {
     this.secret = configService.get('DEPLOY_AGENT').DEPLOY_AGENT_SECRET;
   }
 
-  putRepo = (
-    projectId: string,
-    name: string,
-    config: { install?: string } = {},
-  ): Promise<void> =>
-    this.call(projectId, 'POST', `/repos/${name}`, config).then(() => {});
+  // The git pod.
 
-  listDeployments = (projectId: string): Promise<DeploymentStatus[]> =>
-    this.call(projectId, 'GET', '/deployments').then((res) => res.json());
-
-  deleteDeployment = (projectId: string, id: string): Promise<void> =>
-    this.call(projectId, 'DELETE', `/deployments/${id}`).then(() => {});
-
-  control = (
-    projectId: string,
-    id: string,
-    action: DeploymentAction,
-  ): Promise<void> =>
-    this.call(projectId, 'POST', `/deployments/${id}/${action}`).then(() => {});
-
-  getLogs = (projectId: string, id: string, tail: number): Promise<string> =>
-    this.call(projectId, 'GET', `/deployments/${id}/logs?tail=${tail}`).then(
-      (res) => res.text(),
+  putRepo = (projectId: string, name: string): Promise<void> =>
+    this.call(agentUrl(projectId), projectId, 'POST', `/repos/${name}`).then(
+      () => {},
     );
 
   health = (projectId: string): Promise<boolean> =>
-    this.call(projectId, 'GET', '/health').then(
+    this.call(agentUrl(projectId), projectId, 'GET', '/health').then(
       () => true,
       () => false,
     );
-
-  putDeployment = (
-    projectId: string,
-    id: string,
-    body: PutDeploymentBody,
-  ): Promise<Response> =>
-    this.call(projectId, 'PUT', `/deployments/${id}`, body, false);
 
   parentOf = (
     projectId: string,
@@ -73,9 +48,13 @@ export class DeployAgentRequests {
       candidates: { deploymentId: string; commit: string }[];
     },
   ): Promise<{ parentDeploymentId: string | null }> =>
-    this.call(projectId, 'POST', `/repos/${repo}/parent`, body).then((res) =>
-      res.json(),
-    );
+    this.call(
+      agentUrl(projectId),
+      projectId,
+      'POST',
+      `/repos/${repo}/parent`,
+      body,
+    ).then((res) => res.json());
 
   mergeCommits = (
     projectId: string,
@@ -83,18 +62,75 @@ export class DeployAgentRequests {
     first: string,
     second: string,
   ): Promise<{ commit: string }> =>
-    this.call(projectId, 'POST', `/repos/${repo}/merge`, {
+    this.call(agentUrl(projectId), projectId, 'POST', `/repos/${repo}/merge`, {
       first,
       second,
     }).then((res) => res.json());
 
-  createPostgresDatabase = (
+  // The pod of one code service.
+
+  listDeployments = (
     projectId: string,
-    name: string,
-    url: string,
+    service: string,
+  ): Promise<DeploymentStatus[]> =>
+    this.call(
+      agentUrl(projectId, service),
+      projectId,
+      'GET',
+      '/deployments',
+    ).then((res) => res.json());
+
+  deleteDeployment = (
+    projectId: string,
+    service: string,
+    id: string,
   ): Promise<void> =>
-    this.call(projectId, 'PUT', `/databases/postgres/${name}`, { url }).then(
-      () => {},
+    this.call(
+      agentUrl(projectId, service),
+      projectId,
+      'DELETE',
+      `/deployments/${id}`,
+    ).then(() => {});
+
+  control = (
+    projectId: string,
+    service: string,
+    id: string,
+    action: DeploymentAction,
+  ): Promise<void> =>
+    this.call(
+      agentUrl(projectId, service),
+      projectId,
+      'POST',
+      `/deployments/${id}/${action}`,
+    ).then(() => {});
+
+  getLogs = (
+    projectId: string,
+    service: string,
+    id: string,
+    tail: number,
+  ): Promise<string> =>
+    this.call(
+      agentUrl(projectId, service),
+      projectId,
+      'GET',
+      `/deployments/${id}/logs?tail=${tail}`,
+    ).then((res) => res.text());
+
+  putDeployment = (
+    projectId: string,
+    service: string,
+    id: string,
+    body: PutDeploymentBody,
+  ): Promise<Response> =>
+    this.call(
+      agentUrl(projectId, service),
+      projectId,
+      'PUT',
+      `/deployments/${id}`,
+      body,
+      false,
     );
 
   /**
@@ -103,13 +139,14 @@ export class DeployAgentRequests {
    * the caller's fault.
    */
   private async call(
+    baseUrl: string,
     projectId: string,
     method: string,
     path: string,
     body?: unknown,
     timeout = true,
   ): Promise<Response> {
-    const res = await fetch(`${agentUrl(projectId)}${path}`, {
+    const res = await fetch(`${baseUrl}${path}`, {
       method,
       headers: {
         'x-devver-secret': agentToken(this.secret, projectId),
