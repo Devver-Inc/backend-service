@@ -45,10 +45,10 @@ export class DeployAgentMapper {
     const status =
       doc.status !== 'ready'
         ? doc.status
-        : process?.status === 'running'
-          ? 'ready'
-          : process?.status === 'stopped'
-            ? 'stopped'
+        : doc.stopped
+          ? 'stopped'
+          : process?.status === 'running'
+            ? 'ready'
             : 'degraded';
     return {
       deploymentId: doc.deploymentId,
@@ -61,7 +61,10 @@ export class DeployAgentMapper {
       service: doc.serviceName,
       status,
       stage: doc.stage ?? null,
-      url: status === 'ready' ? `https://${doc.host}` : null,
+      url:
+        status === 'ready' && !doc.service?.worker
+          ? `https://${doc.host}`
+          : null,
       branchUrl: branchUrlHost ? `https://${branchUrlHost}` : null,
       createdAt: doc.createdAt,
     };

@@ -24,6 +24,7 @@ export class DeployAgentRepository {
     deploymentId: string,
     status: DeploymentRecordStatus,
     stage: string | null = null,
+    deployedAt = new Date(),
   ): Promise<void> =>
     this.deploymentModel
       .updateOne(
@@ -32,7 +33,7 @@ export class DeployAgentRepository {
           $set: {
             status,
             stage,
-            ...(status === 'ready' && { deployedAt: new Date() }),
+            ...(status === 'ready' && { deployedAt }),
           },
         },
       )
@@ -55,10 +56,21 @@ export class DeployAgentRepository {
             ...code,
             status: 'ready',
             stage: null,
+            stopped: false,
             deployedAt: new Date(),
           },
         },
       )
+      .exec()
+      .then(() => {});
+
+  setStopped = (
+    projectId: string,
+    deploymentId: string,
+    stopped: boolean,
+  ): Promise<void> =>
+    this.deploymentModel
+      .updateOne({ projectId, deploymentId }, { $set: { stopped } })
       .exec()
       .then(() => {});
 

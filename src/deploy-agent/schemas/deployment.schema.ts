@@ -6,7 +6,7 @@ import { DeploymentRecordStatus } from '../_utils/types/deployment.types';
 export type DeploymentDocument = HydratedDocument<Deployment>;
 
 /**
- * One immutable deployment of one commit. Only `ready` ones are replayed by
+ * One immutable deployment of one commit. The `ready` ones are replayed by
  * the agent at boot; the env lives in Vault under
  * vaultPaths.deployment(projectId, deploymentId).
  */
@@ -58,6 +58,10 @@ export class Deployment {
   /** Git branch it was deployed from; its latest deployment of a service owns the branch URL. */
   @Prop({ type: String, default: null })
   branch: string | null;
+
+  /** Stopped by a user: it stays so when its pod restarts. */
+  @Prop({ default: false })
+  stopped: boolean;
 
   /** Last deploy, amend or in-place redeploy (a rename does not count). */
   @Prop({ type: Date, default: Date.now })

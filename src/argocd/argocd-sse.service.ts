@@ -1,11 +1,12 @@
 import { HttpStatus, Injectable, Logger, MessageEvent } from '@nestjs/common';
 import { isAxiosError } from 'axios';
-import { interval, merge, Observable, share } from 'rxjs';
+import { interval, merge, Observable } from 'rxjs';
 import {
   distinctUntilChanged,
   filter,
   finalize,
   map,
+  shareReplay,
   startWith,
   switchMap,
 } from 'rxjs/operators';
@@ -51,11 +52,7 @@ export class ArgoCdSseService {
       user,
     );
     const probe = this.buildProbe(projectId);
-    return this.getCurrentStatus(
-      appName,
-      probe,
-      await this.serviceApps(projectId),
-    );
+    return this.getCurrentStatus(projectId, appName, probe);
   }
 
   async watchStatusByProject(
@@ -67,7 +64,7 @@ export class ArgoCdSseService {
       user,
     );
     const probe = this.buildProbe(projectId);
-    return this.watchStatus(appName, probe, await this.serviceApps(projectId));
+    return this.watchStatus(projectId, appName, probe);
   }
 
   // Bound to the project only: the stream is shared by every subscriber.
@@ -76,21 +73,24 @@ export class ArgoCdSseService {
   }
 
   private getCurrentStatus = async (
+    projectId: string,
     appName: string,
     probe?: () => Promise<boolean>,
-    services: ServiceApp[] = [],
   ): Promise<ArgoDeploymentStatusEvent> => {
-    const application = this.toApplicationStatus(
-      await this.argoCdRequests.getApplicationStatus(appName),
-      'application',
-    );
-    const applications = [application];
-
-    for (const service of services) {
-      applications.push(
-        await this.getOptionalApplicationStatus(service.appName, service.name),
-      );
-    }
+    const [application, services] = await Promise.all([
+      this.argoCdRequests
+        .getApplicationStatus(appName)
+        .then((app) => this.toApplicationStatus(app, 'application')),
+      // Read each time: a service may be added while someone watches.
+      this.serviceApps(projectId).then((apps) =>
+        Promise.all(
+          apps.map((app) =>
+            this.getOptionalApplicationStatus(app.appName, app.name),
+          ),
+        ),
+      ),
+    ]);
+    const applications = [application, ...services];
 
     const healthStatus = this.resolveHealthStatus(
       applications.map((item) => item.healthStatus),
@@ -119,18 +119,17 @@ export class ArgoCdSseService {
   };
 
   private watchStatus(
+    projectId: string,
     appName: string,
     probe?: () => Promise<boolean>,
-    services: ServiceApp[] = [],
   ): Observable<MessageEvent> {
-    const streamKey = [appName, ...services.map((s) => s.appName)].join(':');
-    const existing = this.streams.get(streamKey);
+    const existing = this.streams.get(appName);
     if (existing) return existing;
 
     const status$ = interval(POLLING_INTERVAL_MS).pipe(
       startWith(0),
       switchMap(() =>
-        this.getCurrentStatus(appName, probe, services).catch((err) => {
+        this.getCurrentStatus(projectId, appName, probe).catch((err) => {
           this.logger.warn(
             `Failed to fetch ArgoCD status for "${appName}": ${err instanceof Error ? err.message : String(err)}`,
           );
@@ -149,18 +148,18 @@ export class ArgoCdSseService {
       ),
       filter((event): event is ArgoDeploymentStatusEvent => event !== null),
       map((event): MessageEvent => ({ data: event })),
+      finalize(() => this.streams.delete(appName)),
+      // Someone who joins later gets the current status, not only the next change.
+      shareReplay({ bufferSize: 1, refCount: true }),
     );
 
     const heartbeat$ = interval(HEARTBEAT_INTERVAL_MS).pipe(
       map((): MessageEvent => ({ type: 'ping', data: '' })),
     );
 
-    const stream$ = merge(status$, heartbeat$).pipe(
-      finalize(() => this.streams.delete(streamKey)),
-      share({ resetOnRefCountZero: true }),
-    );
+    const stream$ = merge(status$, heartbeat$);
 
-    this.streams.set(streamKey, stream$);
+    this.streams.set(appName, stream$);
 
     return stream$;
   }

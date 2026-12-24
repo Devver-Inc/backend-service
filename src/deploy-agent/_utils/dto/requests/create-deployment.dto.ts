@@ -47,6 +47,14 @@ export class DeployServiceDto implements ServiceConfig {
   @IsString()
   @MinLength(1)
   start?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'A process without an HTTP server (queue consumer, cron): it gets no URL, and is ready once it has run for 5 seconds',
+  })
+  @IsOptional()
+  @IsBoolean()
+  worker?: boolean;
 }
 
 export class CreateAgentDeploymentDto {
@@ -65,7 +73,7 @@ export class CreateAgentDeploymentDto {
 
   @ApiPropertyOptional({
     description:
-      'Replace the nearest deployed ancestor of the same service instead of creating a new deployment; with none, it is a new one',
+      'Replace the nearest deployed ancestor of the same service and branch instead of creating a new deployment; with none, it is a new one',
   })
   @IsOptional()
   @IsBoolean()

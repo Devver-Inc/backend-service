@@ -163,7 +163,11 @@ export class DeployAgentController {
   @Protect({ roles: [UserRoleEnum.ADMIN, UserRoleEnum.DEVELOPER] })
   @Delete('deployments/:deploymentId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Remove a deployment' })
+  @ApiOperation({
+    summary: 'Remove a deployment',
+    description:
+      'Its branch URL, if it held one, goes to the previous deployment of the branch.',
+  })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'DEPLOYMENT_NOT_FOUND',
@@ -182,7 +186,19 @@ export class DeployAgentController {
   @Protect({ roles: [UserRoleEnum.ADMIN, UserRoleEnum.DEVELOPER] })
   @Post('deployments/:deploymentId/:action')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Start, stop or restart a deployment' })
+  @ApiOperation({
+    summary: 'Start, stop or restart a deployment',
+    description:
+      'A stopped deployment frees its memory, answers 404 on its URLs and stays stopped when its pod restarts. `start` answers once the app does.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    description: 'The app did not start; body is { code, message, logs? }',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'NOT_RUNNING: a restart of a deployment to start instead',
+  })
   control(
     @Param() { projectId, deploymentId, action }: DeploymentActionParamsDto,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
