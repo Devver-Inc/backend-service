@@ -15,14 +15,14 @@ import { ConnectedUserWithOrgs } from 'src/logto/_utils/decorator/connected-user
 import { UserRoleEnum } from 'src/logto/_utils/enums/permissions.enum';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
 import {
-  ImageServiceParamsDto,
-  PutImageServiceDto,
-} from './_utils/dto/requests/put-image-service.dto';
+  ServiceParamsDto,
+  PutServiceDto,
+} from './_utils/dto/requests/put-service.dto';
 import {
-  GetImageServiceDto,
+  GetServiceDto,
   ProjectServicesDto,
-} from './_utils/dto/responses/get-image-service.dto';
-import { ImageServicesService } from './image-services.service';
+} from './_utils/dto/responses/get-service.dto';
+import { ServicesService } from './services.service';
 import { ProjectsService } from './projects.service';
 
 @ApiTags('Services')
@@ -31,10 +31,10 @@ import { ProjectsService } from './projects.service';
   description: 'PROJECT_ACCESS_DENIED or PUSH_NOT_ALLOWED',
 })
 @Controller('projects/:projectId/services')
-export class ImageServicesController {
+export class ServicesController {
   constructor(
     private readonly projectsService: ProjectsService,
-    private readonly imageServicesService: ImageServicesService,
+    private readonly servicesService: ServicesService,
   ) {}
 
   @Protect()
@@ -47,7 +47,7 @@ export class ImageServicesController {
     @Param() { projectId }: ProjectParamsDto,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
   ): Promise<ProjectServicesDto> {
-    return this.imageServicesService.list(
+    return this.servicesService.list(
       await this.projectsService.assertProjectAccess(projectId, user),
     );
   }
@@ -59,7 +59,7 @@ export class ImageServicesController {
     description:
       'The name is also its address inside the project (`db:5432`). Env values are write-only: they go to Vault and only their names are returned; without `env`, the current one is kept. `manifestStatus: failed` means the same call must be sent again. A WebSocket on `.../services/:name/tunnel?port=<port name>` reaches a port from a developer machine.',
   })
-  @ApiResponse({ status: HttpStatus.OK, type: GetImageServiceDto })
+  @ApiResponse({ status: HttpStatus.OK, type: GetServiceDto })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
     description: 'LINK_NOT_FOUND, INVALID_ENV or a validation error',
@@ -70,11 +70,11 @@ export class ImageServicesController {
       'QUOTA_EXCEEDED ({ usage, quota }), VOLUME_IMMUTABLE or PUBLIC_URL_TAKEN',
   })
   async put(
-    @Param() { projectId, name }: ImageServiceParamsDto,
-    @Body() dto: PutImageServiceDto,
+    @Param() { projectId, name }: ServiceParamsDto,
+    @Body() dto: PutServiceDto,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
-  ): Promise<GetImageServiceDto> {
-    return this.imageServicesService.put(
+  ): Promise<GetServiceDto> {
+    return this.servicesService.put(
       await this.projectsService.assertProjectAccess(projectId, user),
       name,
       dto,
@@ -95,10 +95,10 @@ export class ImageServicesController {
     description: 'SERVICE_IN_USE: other services still link it',
   })
   async remove(
-    @Param() { projectId, name }: ImageServiceParamsDto,
+    @Param() { projectId, name }: ServiceParamsDto,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
   ): Promise<void> {
-    return this.imageServicesService.remove(
+    return this.servicesService.remove(
       await this.projectsService.assertProjectAccess(projectId, user),
       name,
     );

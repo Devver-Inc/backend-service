@@ -31,7 +31,7 @@ export class GetServiceVolumeDto implements ServiceVolume {
   size: string;
 }
 
-export class GetImageServiceDto {
+export class GetServiceDto {
   @ApiProperty({ example: 'db' })
   name: string;
 
@@ -93,6 +93,6 @@ export class ProjectServicesDto {
   })
   usage: UsageDto;
 
-  @ApiProperty({ type: () => GetImageServiceDto, isArray: true })
-  services: GetImageServiceDto[];
+  @ApiProperty({ type: () => GetServiceDto, isArray: true })
+  services: GetServiceDto[];
 }

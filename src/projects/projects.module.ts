@@ -8,10 +8,10 @@ import { ProjectsExceptions } from './_utils/errors/projects-exceptions';
 import { ProjectsMapper } from './project.mapper';
 import { Project, ProjectSchema } from './project.schema';
 import { Comment, CommentSchema } from 'src/comments/comments.schema';
-import { ImageService, ImageServiceSchema } from './image-service.schema';
-import { ImageServicesController } from './image-services.controller';
-import { ImageServicesRepository } from './image-services.repository';
-import { ImageServicesService } from './image-services.service';
+import { Service, ServiceSchema } from './service.schema';
+import { ServicesController } from './services.controller';
+import { ServicesRepository } from './services.repository';
+import { ServicesService } from './services.service';
 import { ProjectsController } from './projects.controller';
 import { ProjectsRepository } from './projects.repository';
 import { ProjectsService } from './projects.service';
@@ -26,29 +26,29 @@ import { TunnelService } from './tunnel.service';
     MongooseModule.forFeature([
       { name: Project.name, schema: ProjectSchema },
       { name: Comment.name, schema: CommentSchema },
-      { name: ImageService.name, schema: ImageServiceSchema },
+      { name: Service.name, schema: ServiceSchema },
     ]),
     forwardRef(() => LogtoModule),
     forwardRef(() => UsersModule),
     forwardRef(() => DeployAgentModule),
   ],
-  controllers: [ProjectsController, ImageServicesController, SecretsController],
+  controllers: [ProjectsController, ServicesController, SecretsController],
   providers: [
     ProjectsService,
     ProjectsRepository,
     ProjectsMapper,
     ProjectsExceptions,
     ProjectValuesYamlGenerator,
-    ImageServicesService,
-    ImageServicesRepository,
+    ServicesService,
+    ServicesRepository,
     SecretsService,
     TunnelService,
   ],
   exports: [
     ProjectsService,
     ProjectsMapper,
-    ImageServicesService,
-    ImageServicesRepository,
+    ServicesService,
+    ServicesRepository,
   ],
 })
 export class ProjectsModule {}

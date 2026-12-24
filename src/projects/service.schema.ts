@@ -7,14 +7,14 @@ import {
   Size,
 } from './project.types';
 
-export type ImageServiceDocument = HydratedDocument<ImageService>;
+export type ServiceDocument = HydratedDocument<Service>;
 
 /**
  * A Docker image the user runs in the project (a database, Logto…), one pod.
  * Its env values live only in Vault, under vaultPaths.service(projectId, name).
  */
-@Schema({ timestamps: true, collection: 'imageservices' })
-export class ImageService {
+@Schema({ timestamps: true, collection: 'services' })
+export class Service {
   @Prop({ required: true })
   projectId: string;
 
@@ -58,6 +58,6 @@ export class ImageService {
   updatedAt: Date;
 }
 
-export const ImageServiceSchema = SchemaFactory.createForClass(ImageService);
+export const ServiceSchema = SchemaFactory.createForClass(Service);
 
-ImageServiceSchema.index({ projectId: 1, name: 1 }, { unique: true });
+ServiceSchema.index({ projectId: 1, name: 1 }, { unique: true });

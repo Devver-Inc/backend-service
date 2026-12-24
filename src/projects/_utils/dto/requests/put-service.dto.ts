@@ -25,7 +25,7 @@ import {
   VOLUME_SIZE_PATTERN,
 } from '../../constants/service-patterns';
 
-export class ImageServiceParamsDto extends ProjectParamsDto {
+export class ServiceParamsDto extends ProjectParamsDto {
   @ApiProperty({ example: 'db' })
   @Matches(SERVICE_NAME_PATTERN, { message: 'INVALID_SERVICE_NAME' })
   name: string;
@@ -64,7 +64,7 @@ export class ServiceVolumeDto {
   size: string;
 }
 
-export class PutImageServiceDto {
+export class PutServiceDto {
   @ApiProperty({
     example: 'postgres:17-alpine',
     description: 'Public image, with its tag',

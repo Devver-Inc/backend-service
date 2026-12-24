@@ -13,7 +13,7 @@ import { projectNamespace } from 'src/_utils/functions/project-keys.function';
 import { userWithOrganizations } from 'src/logto/_utils/decorator/connected-user.decorator';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
 import { LogtoService } from 'src/logto/logto.service';
-import { ImageServicesService } from './image-services.service';
+import { ServicesService } from './services.service';
 import { ProjectsService } from './projects.service';
 
 const PATH =
@@ -39,7 +39,7 @@ export class TunnelService implements OnApplicationBootstrap {
     private readonly adapterHost: HttpAdapterHost,
     private readonly logtoService: LogtoService,
     private readonly projectsService: ProjectsService,
-    private readonly imageServices: ImageServicesService,
+    private readonly services: ServicesService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -93,7 +93,7 @@ export class TunnelService implements OnApplicationBootstrap {
         projectId,
         user,
       );
-      servicePort = await this.imageServices.tunnelPort(
+      servicePort = await this.services.tunnelPort(
         project,
         service,
         url.searchParams.get('port'),

@@ -1,5 +1,5 @@
 import { dump } from 'js-yaml';
-import { ImageServiceSpec, ServicePort } from '../project.types';
+import { ServiceSpec, ServicePort } from '../project.types';
 import { CPU_BURST, SERVICE_SIZES } from '../sizes';
 
 /** `repository:tag`; the colon of a registry port (`host:5000/app:1`) is not the tag's. */
@@ -23,7 +23,7 @@ export const portHost = (
 /** values.yaml of helm-chart-service-template (kubernetes repo). No env value: the repo is not secret. */
 export const serviceValuesYaml = (
   projectId: string,
-  service: ImageServiceSpec,
+  service: ServiceSpec,
   previewDomain: string,
 ): string => {
   const { memoryMi, cpuMillis } = SERVICE_SIZES[service.size];

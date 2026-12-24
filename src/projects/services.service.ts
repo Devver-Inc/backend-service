@@ -16,15 +16,12 @@ import { ArgoCdSyncService } from 'src/argocd/argocd-sync.service';
 import { EnvReferencesService } from 'src/deploy-agent/env-references.service';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
 import { ENV_NAME_PATTERN } from './_utils/constants/service-patterns';
-import { PutImageServiceDto } from './_utils/dto/requests/put-image-service.dto';
+import { PutServiceDto } from './_utils/dto/requests/put-service.dto';
 import {
-  GetImageServiceDto,
+  GetServiceDto,
   ProjectServicesDto,
-} from './_utils/dto/responses/get-image-service.dto';
-import {
-  ImageServiceLean,
-  ImageServicesRepository,
-} from './image-services.repository';
+} from './_utils/dto/responses/get-service.dto';
+import { ServiceLean, ServicesRepository } from './services.repository';
 import {
   portHost,
   serviceValuesYaml,
@@ -32,7 +29,7 @@ import {
 import { ProjectDomain } from './project.domain';
 import { ProjectDocument } from './project.schema';
 import {
-  ImageServiceSpec,
+  ServiceSpec,
   ManifestStatus,
   ServicePort,
   Size,
@@ -40,12 +37,12 @@ import {
 import { fitsQuota, PROJECT_QUOTAS, projectUsage } from './sizes';
 
 @Injectable()
-export class ImageServicesService {
-  private readonly logger = new Logger(ImageServicesService.name);
+export class ServicesService {
+  private readonly logger = new Logger(ServicesService.name);
   private readonly previewDomain: string;
 
   constructor(
-    private readonly repository: ImageServicesRepository,
+    private readonly repository: ServicesRepository,
     private readonly githubService: GitHubService,
     private readonly vault: VaultService,
     private readonly argoCdSync: ArgoCdSyncService,
@@ -75,16 +72,16 @@ export class ImageServicesService {
   put = async (
     project: ProjectDocument,
     name: string,
-    dto: PutImageServiceDto,
+    dto: PutServiceDto,
     user: LogtoUserWithOrganizations,
-  ): Promise<GetImageServiceDto> => {
+  ): Promise<GetServiceDto> => {
     this.assertCanDeploy(project, user);
     const projectId = project._id.toString();
     const services = await this.repository.findByProject(projectId);
     const current = services.find((service) => service.name === name);
     const others = services.filter((service) => service !== current);
 
-    const spec: ImageServiceSpec = {
+    const spec: ServiceSpec = {
       name,
       image: dto.image,
       size: dto.size ?? Size.S,
@@ -200,10 +197,7 @@ export class ImageServicesService {
     }
   }
 
-  private assertLinksExist(
-    spec: ImageServiceSpec,
-    others: ImageServiceLean[],
-  ): void {
+  private assertLinksExist(spec: ServiceSpec, others: ServiceLean[]): void {
     const known = new Set(others.map((service) => service.name));
     const missing = spec.links.filter((link) => !known.has(link));
     if (missing.length) {
@@ -218,8 +212,8 @@ export class ImageServicesService {
   // `auth` with a port `admin` and a service `auth-admin` would share a URL.
   private assertHostsAreFree(
     projectId: string,
-    spec: ImageServiceSpec,
-    others: ImageServiceLean[],
+    spec: ServiceSpec,
+    others: ServiceLean[],
   ): void {
     const taken = new Set(
       others.flatMap((service) => this.publicHosts(projectId, service)),
@@ -235,7 +229,7 @@ export class ImageServicesService {
   // shortcut: two simultaneous calls may both pass, the namespace's ResourceQuota is the hard limit.
   private assertFits(
     size: Size,
-    services: Pick<ImageServiceSpec, 'size' | 'volume'>[],
+    services: Pick<ServiceSpec, 'size' | 'volume'>[],
   ): void {
     const usage = projectUsage(services);
     const quota = PROJECT_QUOTAS[size];
@@ -267,7 +261,7 @@ export class ImageServicesService {
   /** A failure is recorded as the manifest status, not thrown: the same PUT retries it. */
   private async publish(
     projectId: string,
-    spec: ImageServiceSpec,
+    spec: ServiceSpec,
   ): Promise<ManifestStatus> {
     try {
       await this.githubService.pushServiceValuesYaml(
@@ -294,20 +288,20 @@ export class ImageServicesService {
 
   private hostOf = (
     projectId: string,
-    service: Pick<ImageServiceSpec, 'name' | 'ports'>,
+    service: Pick<ServiceSpec, 'name' | 'ports'>,
     port: ServicePort,
   ): string =>
     portHost(projectId, service.name, service.ports, port, this.previewDomain);
 
   private publicHosts = (
     projectId: string,
-    service: Pick<ImageServiceSpec, 'name' | 'ports'>,
+    service: Pick<ServiceSpec, 'name' | 'ports'>,
   ): string[] =>
     service.ports
       .filter((port) => port.public)
       .map((port) => this.hostOf(projectId, service, port));
 
-  private toDto = (service: ImageServiceLean): GetImageServiceDto => ({
+  private toDto = (service: ServiceLean): GetServiceDto => ({
     name: service.name,
     image: service.image,
     size: service.size,

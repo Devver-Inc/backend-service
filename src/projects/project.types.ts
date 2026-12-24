@@ -21,7 +21,7 @@ export interface ServiceVolume {
   size: string;
 }
 
-export interface ImageServiceSpec {
+export interface ServiceSpec {
   name: string;
   image: string;
   size: Size;

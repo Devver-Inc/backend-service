@@ -20,7 +20,7 @@ import {
 } from './_utils/constants/argocd.constants';
 import { DeployAgentService } from 'src/deploy-agent/deploy-agent.service';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
-import { ImageServicesService } from 'src/projects/image-services.service';
+import { ServicesService } from 'src/projects/services.service';
 import { projectNamespace } from 'src/_utils/functions/project-keys.function';
 
 interface ServiceApp {
@@ -39,7 +39,7 @@ export class ArgoCdSseService {
   constructor(
     private readonly argoCdRequests: ArgoCdRequests,
     private readonly deployAgentService: DeployAgentService,
-    private readonly imageServicesService: ImageServicesService,
+    private readonly servicesService: ServicesService,
   ) {}
 
   async getStatusByProject(
@@ -166,7 +166,7 @@ export class ArgoCdSseService {
   }
 
   private async serviceApps(projectId: string): Promise<ServiceApp[]> {
-    const names = await this.imageServicesService.names(projectId);
+    const names = await this.servicesService.names(projectId);
     return names.map((name) => ({
       appName: `${projectNamespace(projectId)}-${name}`,
       name,

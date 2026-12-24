@@ -2,25 +2,23 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { LeanWithMongoId } from 'src/_utils/types';
-import { ImageService } from './image-service.schema';
-import { ImageServiceSpec, ManifestStatus } from './project.types';
+import { Service } from './service.schema';
+import { ServiceSpec, ManifestStatus } from './project.types';
 
-export type ImageServiceLean = LeanWithMongoId<ImageService>;
+export type ServiceLean = LeanWithMongoId<Service>;
 
 @Injectable()
-export class ImageServicesRepository {
-  constructor(
-    @InjectModel(ImageService.name) private model: Model<ImageService>,
-  ) {}
+export class ServicesRepository {
+  constructor(@InjectModel(Service.name) private model: Model<Service>) {}
 
-  findByProject = (projectId: string): Promise<ImageServiceLean[]> =>
+  findByProject = (projectId: string): Promise<ServiceLean[]> =>
     this.model.find({ projectId }).sort({ name: 1 }).lean().exec();
 
   put = (
     projectId: string,
-    spec: ImageServiceSpec,
+    spec: ServiceSpec,
     manifestStatus: ManifestStatus,
-  ): Promise<ImageServiceLean> =>
+  ): Promise<ServiceLean> =>
     this.model
       .findOneAndUpdate(
         { projectId, name: spec.name },

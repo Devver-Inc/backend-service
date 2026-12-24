@@ -6,11 +6,11 @@ import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { load } from 'js-yaml';
 import {
-  ImageServiceParamsDto,
-  PutImageServiceDto,
-} from 'src/projects/_utils/dto/requests/put-image-service.dto';
+  ServiceParamsDto,
+  PutServiceDto,
+} from 'src/projects/_utils/dto/requests/put-service.dto';
 import { EnvReferencesService } from 'src/deploy-agent/env-references.service';
-import { ImageServicesService } from 'src/projects/image-services.service';
+import { ServicesService } from 'src/projects/services.service';
 import { ProjectValuesYamlGenerator } from 'src/projects/infrastructure/project-values-yaml.generator';
 import { ManifestStatus, Size } from 'src/projects/project.types';
 
@@ -51,7 +51,7 @@ function setup() {
     delete: async (path: string) => void vault.delete(path),
   } as never;
   const config = { get: () => ({ K8S_BASE_DOMAIN: 'x.devver.app' }) } as never;
-  const service = new ImageServicesService(
+  const service = new ServicesService(
     repository,
     {
       pushServiceValuesYaml: async (_: string, name: string, yaml: string) => {
@@ -297,7 +297,7 @@ test('only who may deploy writes a service or opens a tunnel', async () => {
 test('request validation', () => {
   const nameOk = (name: string) =>
     !validateSync(
-      plainToInstance(ImageServiceParamsDto, { projectId: PROJECT_ID, name }),
+      plainToInstance(ServiceParamsDto, { projectId: PROJECT_ID, name }),
     ).length;
   for (const name of ['db', 'a', 'auth-db', 'abcdefghijklmno']) {
     assert.ok(nameOk(name), name);
@@ -317,9 +317,8 @@ test('request validation', () => {
   }
 
   const bodyOk = (body: object) =>
-    !validateSync(
-      plainToInstance(PutImageServiceDto, { image: 'nginx:1', ...body }),
-    ).length;
+    !validateSync(plainToInstance(PutServiceDto, { image: 'nginx:1', ...body }))
+      .length;
   for (const image of [
     'postgres:17-alpine',
     'quay.io/keycloak/keycloak:26.4',
