@@ -9,6 +9,8 @@ import {
 const SERVICE_ACCOUNT_TOKEN_PATH =
   '/var/run/secrets/kubernetes.io/serviceaccount/token';
 
+const TIMEOUT_MS = 10_000;
+
 @Injectable()
 export class VaultService {
   private readonly config: VaultConfig;
@@ -49,6 +51,7 @@ export class VaultService {
         'Content-Type': 'application/json',
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     }).catch(() => {
       throw new ServiceUnavailableException('VAULT_UNREACHABLE');
     });
@@ -76,8 +79,11 @@ export class VaultService {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role: this.config.VAULT_ROLE, jwt }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       },
-    );
+    ).catch(() => {
+      throw new ServiceUnavailableException('VAULT_UNREACHABLE');
+    });
     if (!res.ok) {
       throw new ServiceUnavailableException(`VAULT_LOGIN_FAILED_${res.status}`);
     }

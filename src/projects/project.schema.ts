@@ -54,6 +54,10 @@ export class Project {
   @Prop({ type: [String], default: [] })
   teamMemberIds: string[];
 
+  /** Names only: each value lives in Vault, under vaultPaths.secret(projectId, name). */
+  @Prop({ type: [String], default: [] })
+  secretNames: string[];
+
   @Prop({ type: OverlayAccessControlSchema, required: true })
   overlayAccessControl: OverlayAccessControl;
 

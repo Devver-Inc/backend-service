@@ -1,11 +1,5 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsOptional,
-  IsString,
-  Matches,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
+import { Matches } from 'class-validator';
 import { ROOT_COMMIT_PATTERN } from '../../constants/validation-patterns';
 
 export class InitProjectDto {
@@ -15,11 +9,4 @@ export class InitProjectDto {
   })
   @Matches(ROOT_COMMIT_PATTERN, { message: 'INVALID_ROOT_COMMIT' })
   rootCommit: string;
-
-  @ApiPropertyOptional({ example: 'npm ci' })
-  @IsOptional()
-  @IsString()
-  @MinLength(1)
-  @MaxLength(1000)
-  install?: string;
 }

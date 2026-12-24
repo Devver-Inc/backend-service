@@ -6,6 +6,7 @@ import {
   Param,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -15,6 +16,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { ApiResponseDecorator } from 'src/_utils/decorators/api-response.decorator';
+import { RateLimitGuard } from 'src/_utils/guards/rate-limit.guard';
 import { PaginationDto } from 'src/_utils/pagination/responses/pagination.dto';
 import { OptionalConnectedUserWithOrgs } from 'src/logto/_utils/decorator/connected-user.decorator';
 import { Public } from 'src/logto/_utils/decorator/public.decorator';
@@ -49,7 +51,12 @@ export class CommentsController {
   }
 
   @Post()
+  @UseGuards(RateLimitGuard)
   @ApiOperation({ summary: 'Create comment' })
+  @ApiResponse({
+    status: HttpStatus.TOO_MANY_REQUESTS,
+    description: 'TOO_MANY_REQUESTS',
+  })
   @ApiResponse({
     status: HttpStatus.FORBIDDEN,
     description: 'COMMENT_ACCESS_DENIED',
