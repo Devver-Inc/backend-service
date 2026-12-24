@@ -6,14 +6,14 @@ export interface Usage {
   diskGi: number;
 }
 
-/** Limits of a project's namespace: memory limits, CPU requests and volumes, summed. */
+/** What a project's services may reserve: memory limits, CPU requests and volumes, summed. */
 export const PROJECT_QUOTAS: Record<Size, Usage> = {
   s: { memoryMi: 4096, cpuMillis: 1000, diskGi: 20 },
   m: { memoryMi: 8192, cpuMillis: 2000, diskGi: 40 },
   l: { memoryMi: 16384, cpuMillis: 4000, diskGi: 100 },
 };
 
-/** The git pod counts in the quota: it runs in the project's namespace. */
+/** The git pod is ours, not the project's: added to the namespace's quota, never to the usage. */
 export const GIT_USAGE: Usage = {
   memoryMi: 512,
   cpuMillis: 125,
@@ -43,7 +43,7 @@ export const projectUsage = (
       cpuMillis: total.cpuMillis + SERVICE_SIZES[size].cpuMillis,
       diskGi: total.diskGi + (volume ? parseGi(volume.size) : 0),
     }),
-    GIT_USAGE,
+    { memoryMi: 0, cpuMillis: 0, diskGi: 0 },
   );
 
 export const fitsQuota = (usage: Usage, quota: Usage): boolean =>

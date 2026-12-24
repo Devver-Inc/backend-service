@@ -36,11 +36,11 @@ export class ProjectValuesYamlGenerator {
           DEVVER_PROJECT_ID: project.id,
         },
       },
-      // ResourceQuota of the namespace.
+      // ResourceQuota of the namespace: the project's size plus the git pod.
       quota: {
-        memory: `${quota.memoryMi}Mi`,
-        cpu: `${quota.cpuMillis}m`,
-        storage: `${quota.diskGi}Gi`,
+        memory: `${quota.memoryMi + memoryMi}Mi`,
+        cpu: `${quota.cpuMillis + cpuMillis}m`,
+        storage: `${quota.diskGi + diskGi}Gi`,
       },
       resources: {
         requests: { memory: `${memoryMi / 2}Mi`, cpu: `${cpuMillis}m` },

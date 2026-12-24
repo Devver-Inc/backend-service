@@ -93,7 +93,7 @@ export class ProjectServicesDto {
 
   @ApiProperty({
     type: () => UsageDto,
-    description: 'Reserved by the services and the git pod',
+    description: 'Reserved by the services',
   })
   usage: UsageDto;
 

@@ -164,7 +164,7 @@ test('public ports get a URL: the main one the service name, the others name-por
 
 test('services are added until the project size is full, then refused before anything is written', async () => {
   const { service, git, vault } = setup();
-  // The usual project, exactly full: web and api, a database, two more images.
+  // Exactly full: web and api, a database, three more images.
   for (const name of ['web', 'api']) {
     await service.put(project(), name, {}, dev);
   }
@@ -172,6 +172,12 @@ test('services are added until the project size is full, then refused before any
   for (const name of ['a', 'b']) {
     await service.put(project(), name, { image: 'nginx:1' }, dev);
   }
+  await service.put(
+    project(),
+    'c',
+    { image: 'nginx:1', volume: { path: '/d', size: '5Gi' } },
+    dev,
+  );
   const { usage, quota } = await service.list(project());
   assert.deepEqual(usage, quota);
   await assert.rejects(
@@ -278,7 +284,7 @@ test('volumes count in the quota and never change after creation', async () => {
     service.put(
       project(),
       'db',
-      { ...DB, volume: { path: '/d', size: '16Gi' } },
+      { ...DB, volume: { path: '/d', size: '21Gi' } },
       dev,
     ),
     code('QUOTA_EXCEEDED'),
@@ -467,7 +473,7 @@ test('request validation', () => {
   assert.ok(!bodyOk({ env: { A: 1 } }));
 });
 
-test('the project size becomes the quota of its namespace', () => {
+test('the quota of the namespace is the project size plus the git pod', () => {
   const values = load(
     new ProjectValuesYamlGenerator().generateAppValues(
       { id: PROJECT_ID, name: 'x', size: Size.M },
@@ -475,9 +481,9 @@ test('the project size becomes the quota of its namespace', () => {
     ),
   ) as any;
   assert.deepEqual(values.quota, {
-    memory: '8192Mi',
-    cpu: '2000m',
-    storage: '40Gi',
+    memory: '8704Mi',
+    cpu: '2125m',
+    storage: '45Gi',
   });
   assert.deepEqual(values.resources, {
     requests: { memory: '256Mi', cpu: '125m' },
