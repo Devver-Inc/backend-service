@@ -14,6 +14,15 @@ export class ServicesRepository {
   findByProject = (projectId: string): Promise<ServiceLean[]> =>
     this.model.find({ projectId }).sort({ name: 1 }).lean().exec();
 
+  findByProjects = (projectIds: string[]): Promise<ServiceLean[]> =>
+    this.model
+      .find({ projectId: { $in: projectIds } })
+      .sort({ name: 1 })
+      .lean()
+      .exec();
+
+  findAll = (): Promise<ServiceLean[]> => this.model.find().lean().exec();
+
   put = (
     projectId: string,
     spec: ServiceSpec,

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ServiceUnavailableException } from '@nestjs/common';
+import { DeployActivityService } from 'src/deploy-agent/deploy-activity.service';
 import { DeployAgentMapper } from 'src/deploy-agent/deploy-agent.mapper';
 import { DeployAgentService } from 'src/deploy-agent/deploy-agent.service';
 import { EnvReferencesService } from 'src/deploy-agent/env-references.service';
@@ -39,6 +40,7 @@ function setup(
     merged: [] as unknown[],
     amended: [] as unknown[],
     ensured: [] as string[],
+    runs: [] as any[],
     env: [] as string[],
     controlled: [] as unknown[],
     stopped: [] as unknown[],
@@ -117,6 +119,10 @@ function setup(
       ensureCode: async (_: unknown, name: string) =>
         void calls.ensured.push(name),
     } as never,
+    new DeployActivityService({
+      create: async (run: unknown) => void calls.runs.push(run),
+    } as never),
+    {} as never,
     config,
   );
   const written: string[] = [];
@@ -733,7 +739,8 @@ test('a worker has no URL', async () => {
     s.user,
     s.response,
   );
-  assert.deepEqual((s.calls.put[0] as any).body.aliases, []);
+  // Never routed: it tells which deployment is the branch's current one.
+  assert.equal((s.calls.put[0] as any).body.aliases.length, 1);
   assert.equal((s.calls.put[0] as any).body.service.worker, true);
   assert.match(s.written[0], /"url":null,"branchUrl":null/);
 });
@@ -802,4 +809,42 @@ test('a deploy whose backend stopped is settled from what the agent runs', async
     ],
   );
   assert.equal(s.calls.marked.length, 2);
+});
+
+test('each deploy is recorded with its phases, and is visible while it runs', async () => {
+  const seen: string[] = [];
+  const run = async (stream: ReturnType<typeof sse>) => {
+    const s = setup([], stream);
+    const activity = (s.service as any).activity as DeployActivityService;
+    activity.changes.subscribe((id) =>
+      seen.push(activity.inProgress(id)[0]?.stage ?? 'ended'),
+    );
+    await s.service.deploy(
+      PROJECT_ID,
+      { rootCommit: ROOT, commit: C1, service: { name: 'web' } } as never,
+      s.user,
+      s.response,
+    );
+    return s.calls.runs;
+  };
+  const [good] = await run(
+    sse(
+      ['phase', { phase: 'checkout', durationMs: 5 }],
+      ['phase', { phase: 'install', durationMs: 70 }],
+      ['done', {}],
+    ),
+  );
+  assert.equal(good.succeeded, true);
+  assert.deepEqual(good.phases, { checkout: 5, install: 70 });
+  assert.deepEqual(seen, ['checkout', 'build', 'ended']);
+  const [bad] = await run(
+    sse(
+      ['phase', { phase: 'checkout', durationMs: 5 }],
+      ['failed', { code: 'INSTALL_FAILED', message: 'x' }],
+    ),
+  );
+  assert.deepEqual(
+    [bad.succeeded, bad.stage, bad.code],
+    [false, 'install', 'INSTALL_FAILED'],
+  );
 });

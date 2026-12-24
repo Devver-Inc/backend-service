@@ -31,6 +31,8 @@ test('init names the repo after the root commit ', async () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
+    {} as never,
     config as never,
   );
   const user = {
