@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ServiceUnavailableException } from '@nestjs/common';
+import { DeployActivityService } from 'src/deploy-agent/deploy-activity.service';
 import { DeployAgentMapper } from 'src/deploy-agent/deploy-agent.mapper';
 import { DeployAgentService } from 'src/deploy-agent/deploy-agent.service';
 import { EnvReferencesService } from 'src/deploy-agent/env-references.service';
@@ -16,6 +17,7 @@ function sse(...events: [string, unknown][]) {
     .map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`)
     .join('');
   return {
+    text: async () => text,
     body: (async function* () {
       yield new TextEncoder().encode(text);
     })(),
@@ -38,6 +40,11 @@ function setup(
     merged: [] as unknown[],
     amended: [] as unknown[],
     ensured: [] as string[],
+    runs: [] as any[],
+    env: [] as string[],
+    controlled: [] as unknown[],
+    stopped: [] as unknown[],
+    removed: [] as unknown[],
   };
   const repository = {
     findDeployments: async (f: {
@@ -58,6 +65,14 @@ function setup(
       void calls.amended.push(a.slice(1)),
     markDeployment: async (...a: unknown[]) =>
       void calls.marked.push(a.slice(1)),
+    setStopped: async (...a: unknown[]) => void calls.stopped.push(a.slice(1)),
+    deleteDeployment: async (_: string, id: string) => {
+      calls.removed.push(id);
+      docs.splice(
+        docs.findIndex((d) => d.deploymentId === id),
+        1,
+      );
+    },
   };
   const requests = {
     parentOf: async (_: string, __: string, body: unknown) => (
@@ -68,6 +83,8 @@ function setup(
       calls.merged.push(a.slice(1)),
       { commit: 'f'.repeat(40) }
     ),
+    control: async (...a: unknown[]) => void calls.controlled.push(a.slice(1)),
+    deleteDeployment: async () => {},
     putDeployment: async (
       _: string,
       service: string,
@@ -81,7 +98,8 @@ function setup(
   };
   const project = async () => ({ organizationId: 'org', teamMembers: [] });
   const vault = {
-    write: async () => {},
+    write: async () => void calls.env.push('write'),
+    delete: async () => void calls.env.push('delete'),
     read: async () => ({ FROM_VAULT: '1' }),
   } as never;
   const config = { get: () => ({ K8S_BASE_DOMAIN: 'x.devver.app' }) } as never;
@@ -101,6 +119,10 @@ function setup(
       ensureCode: async (_: unknown, name: string) =>
         void calls.ensured.push(name),
     } as never,
+    new DeployActivityService({
+      create: async (run: unknown) => void calls.runs.push(run),
+    } as never),
+    {} as never,
     config,
   );
   const written: string[] = [];
@@ -619,5 +641,210 @@ test('a service whose pod is down only degrades its own deployments', async () =
       ['web', 'ready'],
       ['api', 'degraded'],
     ],
+  );
+});
+
+const branchDocs = () => [
+  {
+    ...ready('old', C1),
+    projectId: PROJECT_ID,
+    host: 'old--p.preview',
+    branch: 'main',
+    deployedAt: new Date('2026-01-01'),
+  },
+  {
+    ...ready('new', C2),
+    projectId: PROJECT_ID,
+    host: 'new--p.preview',
+    branch: 'main',
+    deployedAt: new Date('2026-01-02'),
+  },
+];
+const MAIN_URL = `main--web--${PROJECT_ID}.preview.x.devver.app`;
+
+test('removing the deployment a branch URL serves gives the URL to the previous one', async () => {
+  const s = setup(branchDocs());
+  await s.service.removeDeployment(PROJECT_ID, 'new', s.user);
+  await new Promise(setImmediate);
+  assert.deepEqual(s.calls.removed, ['new']);
+  assert.equal((s.calls.put[0] as any).id, 'old');
+  assert.deepEqual((s.calls.put[0] as any).body.aliases, [MAIN_URL]);
+
+  const other = setup(branchDocs());
+  await other.service.removeDeployment(PROJECT_ID, 'old', other.user);
+  await new Promise(setImmediate);
+  assert.equal(other.calls.put.length, 0);
+});
+
+test('a stop is remembered, a start sends the deployment again', async () => {
+  const s = setup(branchDocs());
+  await s.service.control(PROJECT_ID, 'new', 'stop', s.user);
+  assert.deepEqual(s.calls.controlled, [['web', 'new', 'stop']]);
+  assert.deepEqual(s.calls.stopped, [['new', true]]);
+
+  const [old, latest] = branchDocs();
+  const stopped = setup([old, { ...latest, stopped: true }]);
+  const items = await stopped.service.listDesiredDeployments(PROJECT_ID, 'web');
+  assert.deepEqual(
+    items.map((i) => [i.id, i.stopped]),
+    [
+      ['new', true],
+      ['old', false],
+    ],
+  );
+  await stopped.service.control(PROJECT_ID, 'new', 'restart', stopped.user);
+  assert.equal(stopped.calls.controlled.length, 0);
+  assert.deepEqual((stopped.calls.put[0] as any).body.aliases, [MAIN_URL]);
+  assert.deepEqual(stopped.calls.stopped, [['new', false]]);
+
+  const broken = setup(
+    branchDocs(),
+    sse(['failed', { code: 'START_FAILED', message: 'x' }]),
+  );
+  await assert.rejects(
+    broken.service.control(PROJECT_ID, 'new', 'start', broken.user),
+    (e: any) => e.status === 422 && e.response.code === 'START_FAILED',
+  );
+  assert.equal(broken.calls.stopped.length, 0);
+});
+
+test('amend never replaces the deployment of another branch', async () => {
+  const s = setup([{ ...ready('m', C1), branch: 'main' }], undefined, null);
+  await s.service.deploy(
+    PROJECT_ID,
+    {
+      rootCommit: ROOT,
+      commit: C2,
+      branch: 'feat/x',
+      service: { name: 'web' },
+      amend: true,
+    } as never,
+    s.user,
+    s.response,
+  );
+  assert.deepEqual((s.calls.parentOf[0] as any).candidates, []);
+  assert.equal(s.calls.created.length, 1);
+});
+
+test('a worker has no URL', async () => {
+  const s = setup([]);
+  await s.service.deploy(
+    PROJECT_ID,
+    {
+      rootCommit: ROOT,
+      commit: C1,
+      branch: 'main',
+      service: { name: 'jobs', worker: true },
+    } as never,
+    s.user,
+    s.response,
+  );
+  // Never routed: it tells which deployment is the branch's current one.
+  assert.equal((s.calls.put[0] as any).body.aliases.length, 1);
+  assert.equal((s.calls.put[0] as any).body.service.worker, true);
+  assert.match(s.written[0], /"url":null,"branchUrl":null/);
+});
+
+test('the env is stored before the deploy, and dropped when it fails', async () => {
+  const deployed = async (stream?: Parameters<typeof setup>[1]) => {
+    const s = setup([], stream);
+    await s.service.deploy(
+      PROJECT_ID,
+      { rootCommit: ROOT, commit: C1, service: { name: 'web' } } as never,
+      s.user,
+      s.response,
+    );
+    return s.calls.env;
+  };
+  assert.deepEqual(await deployed(), ['write']);
+  assert.deepEqual(
+    await deployed(sse(['failed', { code: 'BUILD_FAILED', message: 'x' }])),
+    ['write', 'delete'],
+  );
+});
+
+test('a deploy whose backend stopped is settled from what the agent runs', async () => {
+  const preparing = (id: string, service: string, minutes: number) => ({
+    ...ready(id, C1),
+    projectId: PROJECT_ID,
+    host: id,
+    status: 'preparing',
+    serviceName: service,
+    createdAt: new Date(Date.now() - minutes * 60_000),
+  });
+  const docs = [
+    preparing('finished', 'web', 5),
+    preparing('running', 'web', 5),
+    preparing('dead', 'web', 90),
+    preparing('unknown', 'down', 90),
+  ];
+  const s = setup(docs);
+  const items = await s.service.listDesiredDeployments(PROJECT_ID, 'web');
+  assert.ok(items.length === 3 && items.every((i) => i.preparing));
+
+  (s.service as any).deployAgentRequests.listDeployments = async (
+    _: string,
+    name: string,
+  ) => {
+    if (name === 'down') throw new ServiceUnavailableException();
+    return [
+      {
+        id: 'finished',
+        status: 'running',
+        startedAt: new Date().toISOString(),
+      },
+    ];
+  };
+  (s.service as any).deployAgentMapper = new DeployAgentMapper({
+    get: () => ({ GIT_SSH_HOST: 'g' }),
+  } as never);
+  const list = await s.service.listDeployments(PROJECT_ID, s.user);
+  assert.deepEqual(
+    list.map((d) => [d.deploymentId, d.status]),
+    [
+      ['finished', 'ready'],
+      ['running', 'preparing'],
+      ['dead', 'failed'],
+      ['unknown', 'preparing'],
+    ],
+  );
+  assert.equal(s.calls.marked.length, 2);
+});
+
+test('each deploy is recorded with its phases, and is visible while it runs', async () => {
+  const seen: string[] = [];
+  const run = async (stream: ReturnType<typeof sse>) => {
+    const s = setup([], stream);
+    const activity = (s.service as any).activity as DeployActivityService;
+    activity.changes.subscribe((id) =>
+      seen.push(activity.inProgress(id)[0]?.stage ?? 'ended'),
+    );
+    await s.service.deploy(
+      PROJECT_ID,
+      { rootCommit: ROOT, commit: C1, service: { name: 'web' } } as never,
+      s.user,
+      s.response,
+    );
+    return s.calls.runs;
+  };
+  const [good] = await run(
+    sse(
+      ['phase', { phase: 'checkout', durationMs: 5 }],
+      ['phase', { phase: 'install', durationMs: 70 }],
+      ['done', {}],
+    ),
+  );
+  assert.equal(good.succeeded, true);
+  assert.deepEqual(good.phases, { checkout: 5, install: 70 });
+  assert.deepEqual(seen, ['checkout', 'build', 'ended']);
+  const [bad] = await run(
+    sse(
+      ['phase', { phase: 'checkout', durationMs: 5 }],
+      ['failed', { code: 'INSTALL_FAILED', message: 'x' }],
+    ),
+  );
+  assert.deepEqual(
+    [bad.succeeded, bad.stage, bad.code],
+    [false, 'install', 'INSTALL_FAILED'],
   );
 });

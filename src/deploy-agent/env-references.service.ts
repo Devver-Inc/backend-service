@@ -149,7 +149,9 @@ export class EnvReferencesService {
     const hostOf = (branch: string, service: string) =>
       branchHost(branch, service, projectId, this.previewDomain);
     const served = new Set(
-      ready.flatMap((d) => (d.branch ? hostOf(d.branch, d.serviceName) : [])),
+      ready.flatMap((d) =>
+        d.branch && !d.service?.worker ? hostOf(d.branch, d.serviceName) : [],
+      ),
     );
     for (const name of names) {
       const image = services.find((s) => s.image && s.name === name);

@@ -6,7 +6,7 @@ import { DeploymentRecordStatus } from '../_utils/types/deployment.types';
 export type DeploymentDocument = HydratedDocument<Deployment>;
 
 /**
- * One immutable deployment of one commit. Only `ready` ones are replayed by
+ * One immutable deployment of one commit. The `ready` ones are replayed by
  * the agent at boot; the env lives in Vault under
  * vaultPaths.deployment(projectId, deploymentId).
  */
@@ -59,6 +59,10 @@ export class Deployment {
   @Prop({ type: String, default: null })
   branch: string | null;
 
+  /** Stopped by a user: it stays so when its pod restarts. */
+  @Prop({ default: false })
+  stopped: boolean;
+
   /** Last deploy, amend or in-place redeploy (a rename does not count). */
   @Prop({ type: Date, default: Date.now })
   deployedAt: Date;
@@ -70,5 +74,6 @@ export class Deployment {
 export const DeploymentSchema = SchemaFactory.createForClass(Deployment);
 
 DeploymentSchema.index({ organizationId: 1 });
+DeploymentSchema.index({ branch: 1, status: 1 });
 DeploymentSchema.index({ projectId: 1, repo: 1, status: 1 });
 DeploymentSchema.index({ projectId: 1, deploymentId: 1 }, { unique: true });

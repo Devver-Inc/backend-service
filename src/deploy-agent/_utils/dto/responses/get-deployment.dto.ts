@@ -57,6 +57,7 @@ export class GetAgentDeploymentDto {
 
   @ApiProperty({
     nullable: true,
+    description: 'Set while the deployment is ready; a worker has none',
     example:
       'https://0f8fad5b-d9cb--web--6650a1b2c3d4e5f6a7b8c9d0.preview.devver.app',
   })
