@@ -16,6 +16,8 @@ import { ProjectsController } from './projects.controller';
 import { ProjectsRepository } from './projects.repository';
 import { ProjectsService } from './projects.service';
 import { ProjectValuesYamlGenerator } from './infrastructure/project-values-yaml.generator';
+import { SecretsController } from './secrets.controller';
+import { SecretsService } from './secrets.service';
 import { TunnelService } from './tunnel.service';
 
 @Module({
@@ -30,7 +32,7 @@ import { TunnelService } from './tunnel.service';
     forwardRef(() => UsersModule),
     forwardRef(() => DeployAgentModule),
   ],
-  controllers: [ProjectsController, ImageServicesController],
+  controllers: [ProjectsController, ImageServicesController, SecretsController],
   providers: [
     ProjectsService,
     ProjectsRepository,
@@ -39,8 +41,14 @@ import { TunnelService } from './tunnel.service';
     ProjectValuesYamlGenerator,
     ImageServicesService,
     ImageServicesRepository,
+    SecretsService,
     TunnelService,
   ],
-  exports: [ProjectsService, ProjectsMapper, ImageServicesService],
+  exports: [
+    ProjectsService,
+    ProjectsMapper,
+    ImageServicesService,
+    ImageServicesRepository,
+  ],
 })
 export class ProjectsModule {}

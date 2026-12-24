@@ -1,6 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
 import { ArgoCdSyncService } from 'src/argocd/argocd-sync.service';
-import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  ForbiddenException,
+  forwardRef,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { toPaginatedDto } from 'src/_utils/pagination/pagination.mapper';
 import { PaginationDto } from 'src/_utils/pagination/responses/pagination.dto';
@@ -165,12 +171,15 @@ export class ProjectsService {
    * values.yaml deletes the Argo app and the p-<id> namespace with the agent.
    */
   async deleteProjectCascade(projectId: string): Promise<void> {
-    await this.projectsRepository.findById(projectId);
+    const { secretNames } = await this.projectsRepository.findById(projectId);
     await this.imageServices.removeAll(projectId);
     await this.githubService.deleteValuesYaml(projectId);
 
     await this.deployAgentService.deleteProjectState(projectId);
     await this.projectsRepository.deleteComments(projectId);
+    for (const name of secretNames) {
+      await this.vault.delete(vaultPaths.secret(projectId, name));
+    }
     await this.vault.delete(vaultPaths.agent(projectId));
     await this.projectsRepository.deleteById(projectId);
     this.logger.log(`Project ${projectId} deleted`);
@@ -223,6 +232,18 @@ export class ProjectsService {
     user: LogtoUserWithOrganizations,
   ): Promise<ProjectDocument> {
     return this.getProjectWithAccessCheck(projectId, user);
+  }
+
+  async assertCanPush(
+    projectId: string,
+    user: LogtoUserWithOrganizations,
+  ): Promise<ProjectDocument> {
+    const project = await this.getProjectWithAccessCheck(projectId, user);
+    const roles = user.selectedOrganizationRoles.map((role) => role.roleName);
+    if (!ProjectDomain.from(project).canPush(user.id, roles)) {
+      throw new ForbiddenException('PUSH_NOT_ALLOWED');
+    }
+    return project;
   }
 
   private async getProjectWithAccessCheck(

@@ -13,7 +13,9 @@ import { VaultService } from 'src/_shared/vault/vault.service';
 import { EnvironmentVariables } from 'src/_utils/config/env.config';
 import { vaultPaths } from 'src/_utils/functions/project-keys.function';
 import { ArgoCdSyncService } from 'src/argocd/argocd-sync.service';
+import { EnvReferencesService } from 'src/deploy-agent/env-references.service';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
+import { ENV_NAME_PATTERN } from './_utils/constants/service-patterns';
 import { PutImageServiceDto } from './_utils/dto/requests/put-image-service.dto';
 import {
   GetImageServiceDto,
@@ -37,8 +39,6 @@ import {
 } from './project.types';
 import { fitsQuota, PROJECT_QUOTAS, projectUsage } from './sizes';
 
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
 @Injectable()
 export class ImageServicesService {
   private readonly logger = new Logger(ImageServicesService.name);
@@ -49,6 +49,7 @@ export class ImageServicesService {
     private readonly githubService: GitHubService,
     private readonly vault: VaultService,
     private readonly argoCdSync: ArgoCdSyncService,
+    private readonly envReferences: EnvReferencesService,
     configService: ConfigService<EnvironmentVariables, true>,
   ) {
     this.previewDomain = `preview.${configService.get('DEPLOY_AGENT').K8S_BASE_DOMAIN}`;
@@ -83,7 +84,6 @@ export class ImageServicesService {
     const current = services.find((service) => service.name === name);
     const others = services.filter((service) => service !== current);
 
-    if (dto.env) assertValidEnv(dto.env);
     const spec: ImageServiceSpec = {
       name,
       image: dto.image,
@@ -113,8 +113,17 @@ export class ImageServicesService {
       });
     }
     this.assertFits(project.size, [...others, spec]);
+    // Resolved here: the pod reads its env straight from Vault.
+    const env =
+      dto.env &&
+      (await this.envReferences.resolve(projectId, dto.env, {
+        name,
+        host: this.publicHosts(projectId, spec)[0] ?? null,
+        branch: null,
+      }));
+    if (env) assertValidEnv(env);
 
-    const secretsChanged = await this.writeEnv(projectId, name, dto.env);
+    const secretsChanged = await this.writeEnv(projectId, name, env);
     // Recorded before the push: a service in git is always known here, so it can be deleted.
     await this.repository.put(projectId, spec, ManifestStatus.PENDING);
     const status = await this.publish(projectId, spec);
@@ -324,7 +333,7 @@ function assertValidEnv(env: Record<string, string>): void {
   const invalid = Object.entries(env)
     .filter(
       ([name, value]) =>
-        !ENV_NAME.test(name) ||
+        !ENV_NAME_PATTERN.test(name) ||
         !value.trim() ||
         value.trim().toUpperCase() === 'CHANGEME',
     )

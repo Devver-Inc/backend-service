@@ -133,6 +133,18 @@ export class ProjectsRepository {
       .exec();
   };
 
+  addSecretName = (projectId: string, name: string): Promise<void> =>
+    this.projectModel
+      .updateOne({ _id: projectId }, { $addToSet: { secretNames: name } })
+      .exec()
+      .then(() => {});
+
+  removeSecretName = (projectId: string, name: string): Promise<void> =>
+    this.projectModel
+      .updateOne({ _id: projectId }, { $pull: { secretNames: name } })
+      .exec()
+      .then(() => {});
+
   updateDeploymentManifestStatus = (
     projectId: string,
     status: ManifestStatus,

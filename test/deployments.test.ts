@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DeployAgentMapper } from 'src/deploy-agent/deploy-agent.mapper';
 import { DeployAgentService } from 'src/deploy-agent/deploy-agent.service';
+import { EnvReferencesService } from 'src/deploy-agent/env-references.service';
 
 const PROJECT_ID = '6650a1b2c3d4e5f6a7b8c9d0';
 const ROOT = 'a'.repeat(40);
@@ -62,18 +63,25 @@ function setup(
       stream
     ),
   };
+  const project = async () => ({ organizationId: 'org', teamMembers: [] });
+  const vault = {
+    write: async () => {},
+    read: async () => ({ FROM_VAULT: '1' }),
+  } as never;
+  const config = { get: () => ({ K8S_BASE_DOMAIN: 'x.devver.app' }) } as never;
   const service = new DeployAgentService(
     repository as never,
     requests as never,
     {} as never,
-    {
-      assertProjectAccess: async () => ({
-        organizationId: 'org',
-        teamMembers: [],
-      }),
-    } as never,
-    { write: async () => {}, read: async () => ({ FROM_VAULT: '1' }) } as never,
-    { get: () => ({ K8S_BASE_DOMAIN: 'x.devver.app' }) } as never,
+    { assertProjectAccess: project, assertCanPush: project } as never,
+    vault,
+    new EnvReferencesService(
+      repository as never,
+      { findByProject: async () => [] } as never,
+      vault,
+      config,
+    ),
+    config,
   );
   const written: string[] = [];
   const response = {
@@ -295,6 +303,22 @@ test('a commit already deployed with another env is redeployed in place', async 
   assert.equal(calls.created.length, 0);
   assert.equal((calls.amended[0] as any)[0], 'd1');
   assert.match(written[0], /"parentDeploymentId":"d0".*"amended":true/);
+});
+
+test('unchanged but with a reference, a deploy goes to the agent: the value may have changed', async () => {
+  const { service, calls, response, user } = setup([
+    { ...ready('d1', C1), host: 'd1--p.preview' },
+  ]);
+  const env = { SELF: '${web.url}' };
+  (service as any).vault = { read: async () => env, write: async () => {} };
+  await service.deploy(
+    PROJECT_ID,
+    { rootCommit: ROOT, commit: C1, service: { web: {} }, env } as never,
+    user,
+    response,
+  );
+  assert.equal((calls.put[0] as any).id, 'd1');
+  assert.equal((calls.put[0] as any).body.env.SELF, 'https://d1--p.preview');
 });
 
 test('the same commit on another service is a new deployment', async () => {

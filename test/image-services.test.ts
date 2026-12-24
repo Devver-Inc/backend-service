@@ -9,6 +9,7 @@ import {
   ImageServiceParamsDto,
   PutImageServiceDto,
 } from 'src/projects/_utils/dto/requests/put-image-service.dto';
+import { EnvReferencesService } from 'src/deploy-agent/env-references.service';
 import { ImageServicesService } from 'src/projects/image-services.service';
 import { ProjectValuesYamlGenerator } from 'src/projects/infrastructure/project-values-yaml.generator';
 import { ManifestStatus, Size } from 'src/projects/project.types';
@@ -35,15 +36,23 @@ function setup() {
   const git = new Map<string, string>();
   const published: unknown[] = [];
   const state = { gitDown: false };
+  const repository = {
+    findByProject: async () => [...docs.values()],
+    put: async (projectId: string, spec: any, manifestStatus: string) => {
+      docs.set(spec.name, { projectId, ...spec, manifestStatus });
+      return docs.get(spec.name);
+    },
+    delete: async (_: string, name: string) => void docs.delete(name),
+  } as never;
+  const vaultService = {
+    read: async (path: string) => vault.get(path),
+    write: async (path: string, env: Record<string, string>) =>
+      void vault.set(path, env),
+    delete: async (path: string) => void vault.delete(path),
+  } as never;
+  const config = { get: () => ({ K8S_BASE_DOMAIN: 'x.devver.app' }) } as never;
   const service = new ImageServicesService(
-    {
-      findByProject: async () => [...docs.values()],
-      put: async (projectId: string, spec: any, manifestStatus: string) => {
-        docs.set(spec.name, { projectId, ...spec, manifestStatus });
-        return docs.get(spec.name);
-      },
-      delete: async (_: string, name: string) => void docs.delete(name),
-    } as never,
+    repository,
     {
       pushServiceValuesYaml: async (_: string, name: string, yaml: string) => {
         if (state.gitDown) throw new Error('github is down');
@@ -52,17 +61,18 @@ function setup() {
       deleteServiceValuesYaml: async (_: string, name: string) =>
         void git.delete(name),
     } as never,
-    {
-      read: async (path: string) => vault.get(path),
-      write: async (path: string, env: Record<string, string>) =>
-        void vault.set(path, env),
-      delete: async (path: string) => void vault.delete(path),
-    } as never,
+    vaultService,
     {
       servicePublished: (...args: unknown[]) =>
         void published.push(args.slice(1)),
     } as never,
-    { get: () => ({ K8S_BASE_DOMAIN: 'x.devver.app' }) } as never,
+    new EnvReferencesService(
+      { findDeployments: async () => [] } as never,
+      repository,
+      vaultService,
+      config,
+    ),
+    config,
   );
   (service as any).logger = { error: () => {} };
   return { service, docs, vault, git, published, state };
@@ -202,6 +212,26 @@ test('without env the current one stays; only a changed env restarts the pod', a
     published.map(([, change]: any) => change.secretsChanged),
     [false, false, true, true, false],
   );
+});
+
+test('references in the env of an image are resolved before Vault', async () => {
+  const { service, vault } = setup();
+  const auth = {
+    image: 'svhd/logto:1',
+    ports: [{ name: 'http', port: 3001, public: true }],
+    env: { ENDPOINT: '${auth.url}', PASS: 'x-${secret.PW}' },
+  };
+  await assert.rejects(
+    service.put(project(), 'auth', auth, dev),
+    (e: any) => code('SECRET_NOT_FOUND')(e) && e.response.names.join() === 'PW',
+  );
+  assert.equal(vault.size, 0);
+  vault.set(`clients/p-${PROJECT_ID}/secrets/PW`, { value: 'a$&b' });
+  await service.put(project(), 'auth', auth, dev);
+  assert.deepEqual(vault.get(`clients/p-${PROJECT_ID}/services/auth`), {
+    ENDPOINT: `https://auth--${HOST}`,
+    PASS: 'x-a$&b',
+  });
 });
 
 test('an env the chart would refuse is refused here, without its value', async () => {

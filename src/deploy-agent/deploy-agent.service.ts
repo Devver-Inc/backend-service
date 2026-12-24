@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   forwardRef,
   Inject,
   Injectable,
@@ -17,7 +16,6 @@ import {
   vaultPaths,
 } from 'src/_utils/functions/project-keys.function';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
-import { ProjectDomain } from 'src/projects/project.domain';
 import { ProjectDocument } from 'src/projects/project.schema';
 import { ProjectsService } from 'src/projects/projects.service';
 import { CreateAgentDeploymentDto } from './_utils/dto/requests/create-deployment.dto';
@@ -44,6 +42,7 @@ import {
   DeploymentLean,
 } from './deploy-agent.repository';
 import { DeployAgentRequests } from './deploy-agent.requests';
+import { EnvReferencesService, hasReferences } from './env-references.service';
 
 const LOGS_TAIL = 200;
 
@@ -68,6 +67,7 @@ export class DeployAgentService {
     @Inject(forwardRef(() => ProjectsService))
     private readonly projectsService: ProjectsService,
     private readonly vault: VaultService,
+    private readonly envReferences: EnvReferencesService,
     configService: ConfigService<EnvironmentVariables, true>,
   ) {
     this.previewDomain = `preview.${configService.get('DEPLOY_AGENT').K8S_BASE_DOMAIN}`;
@@ -93,7 +93,7 @@ export class DeployAgentService {
     dto: InitProjectDto,
     user: LogtoUserWithOrganizations,
   ): Promise<InitProjectResponseDto> => {
-    await this.assertCanPush(projectId, user);
+    await this.projectsService.assertCanPush(projectId, user);
     await this.deployAgentRequests.putRepo(projectId, dto.rootCommit, {
       install: dto.install,
     });
@@ -132,7 +132,7 @@ export class DeployAgentService {
     displayName: string,
     user: LogtoUserWithOrganizations,
   ): Promise<{ displayName: string }> => {
-    await this.assertCanPush(projectId, user);
+    await this.projectsService.assertCanPush(projectId, user);
     await this.deployAgentRepository.renameDeployment(
       projectId,
       deploymentId,
@@ -147,7 +147,7 @@ export class DeployAgentService {
     user: LogtoUserWithOrganizations,
   ): Promise<string> => {
     // An app may print its secrets: logs go to who may deploy, not viewers.
-    await this.assertCanPush(projectId, user);
+    await this.projectsService.assertCanPush(projectId, user);
     return this.deployAgentRequests.getLogs(projectId, deploymentId, LOGS_TAIL);
   };
 
@@ -157,7 +157,7 @@ export class DeployAgentService {
     action: DeploymentAction,
     user: LogtoUserWithOrganizations,
   ): Promise<void> => {
-    await this.assertCanPush(projectId, user);
+    await this.projectsService.assertCanPush(projectId, user);
     await this.deployAgentRequests.control(projectId, deploymentId, action);
   };
 
@@ -166,7 +166,7 @@ export class DeployAgentService {
     deploymentId: string,
     user: LogtoUserWithOrganizations,
   ): Promise<void> => {
-    await this.assertCanPush(projectId, user);
+    await this.projectsService.assertCanPush(projectId, user);
     await this.deployAgentRequests.deleteDeployment(projectId, deploymentId);
     await this.vault.delete(vaultPaths.deployment(projectId, deploymentId));
     await this.deployAgentRepository.deleteDeployment(projectId, deploymentId);
@@ -224,7 +224,7 @@ export class DeployAgentService {
     user: LogtoUserWithOrganizations,
     response: Response,
   ): Promise<void> => {
-    const project = await this.assertCanPush(projectId, user);
+    const project = await this.projectsService.assertCanPush(projectId, user);
     const serviceName = serviceNameOf(dto.service);
     const ready = await this.deployAgentRepository.findDeployments({
       projectId,
@@ -241,7 +241,9 @@ export class DeployAgentService {
         (d.branch ?? null) === branch,
     );
     if (deployed) {
+      // A secret or a URL behind a reference may have changed: the agent compares the values.
       const unchanged =
+        !hasReferences(env) &&
         isDeepStrictEqual(
           agentServiceSpec(deployed.service[serviceName]),
           agentServiceSpec(dto.service[serviceName]),
@@ -315,7 +317,7 @@ export class DeployAgentService {
     user: LogtoUserWithOrganizations,
     response: Response,
   ): Promise<void> => {
-    const project = await this.assertCanPush(projectId, user);
+    const project = await this.projectsService.assertCanPush(projectId, user);
     if (firstDeploymentId === secondDeploymentId) {
       throw new BadRequestException('SAME_DEPLOYMENT');
     }
@@ -386,6 +388,11 @@ export class DeployAgentService {
     const branchUrlHost = deployment.branch
       ? this.branchHostOf(projectId, deployment.branch, deployment.serviceName)
       : null;
+    const resolvedEnv = await this.envReferences.resolve(projectId, env, {
+      name: deployment.serviceName,
+      host: branchUrlHost ?? host,
+      branch: deployment.branch ?? null,
+    });
     const upstream = await this.deployAgentRequests.putDeployment(
       projectId,
       id,
@@ -395,7 +402,7 @@ export class DeployAgentService {
         host,
         aliases: branchUrlHost ? [branchUrlHost] : [],
         service: agentServiceSpec(deployment.service[deployment.serviceName]),
-        env: this.agentEnv(projectId, env),
+        env: this.agentEnv(projectId, resolvedEnv),
       },
     );
     if (!amended) {
@@ -483,9 +490,19 @@ export class DeployAgentService {
         service: agentServiceSpec(doc.service[doc.serviceName]),
         env: this.agentEnv(
           projectId,
-          (await this.vault.read(
-            vaultPaths.deployment(projectId, doc.deploymentId),
-          )) ?? {},
+          await this.envReferences.resolveKnown(
+            projectId,
+            (await this.vault.read(
+              vaultPaths.deployment(projectId, doc.deploymentId),
+            )) ?? {},
+            {
+              name: doc.serviceName,
+              host: doc.branch
+                ? this.branchHostOf(projectId, doc.branch, doc.serviceName)
+                : doc.host,
+              branch: doc.branch,
+            },
+          ),
         ),
       })),
     );
@@ -501,20 +518,5 @@ export class DeployAgentService {
       ),
     );
     await this.deployAgentRepository.deleteDeployments({ projectId });
-  };
-
-  private assertCanPush = async (
-    projectId: string,
-    user: LogtoUserWithOrganizations,
-  ): Promise<ProjectDocument> => {
-    const project = await this.projectsService.assertProjectAccess(
-      projectId,
-      user,
-    );
-    const roles = user.selectedOrganizationRoles.map((role) => role.roleName);
-    if (!ProjectDomain.from(project).canPush(user.id, roles)) {
-      throw new ForbiddenException('PUSH_NOT_ALLOWED');
-    }
-    return project;
   };
 }

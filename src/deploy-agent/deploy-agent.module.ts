@@ -6,6 +6,7 @@ import { DeployAgentMapper } from './deploy-agent.mapper';
 import { DeployAgentRepository } from './deploy-agent.repository';
 import { DeployAgentRequests } from './deploy-agent.requests';
 import { DeployAgentService } from './deploy-agent.service';
+import { EnvReferencesService } from './env-references.service';
 import { Deployment, DeploymentSchema } from './schemas/deployment.schema';
 import { GitAuthorizationService } from './git-authorization.service';
 import { GitGatewayController } from './git-gateway.controller';
@@ -34,10 +35,11 @@ import { SshKeysService } from './ssh-keys.service';
     DeployAgentRepository,
     DeployAgentRequests,
     DeployAgentMapper,
+    EnvReferencesService,
     GitAuthorizationService,
     SshKeysService,
     SshKeysRepository,
   ],
-  exports: [DeployAgentService],
+  exports: [DeployAgentService, EnvReferencesService],
 })
 export class DeployAgentModule {}

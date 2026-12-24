@@ -96,7 +96,12 @@ export class CreateAgentDeploymentDto {
   @ApiPropertyOptional({
     type: 'object',
     additionalProperties: { type: 'string' },
-    example: { NODE_ENV: 'production', PORT: '3000' },
+    description:
+      'Values may use `${secret.NAME}` and `${<service>.url}` (same branch, else main)',
+    example: {
+      DATABASE_URL: 'postgres://app:${secret.DB_PASSWORD}@db:5432/app',
+      API_URL: '${api.url}',
+    },
   })
   @IsOptional()
   @IsStringRecord()

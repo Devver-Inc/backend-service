@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { ServiceName } from '../types/agent.types';
 
 // A DNS label is 63 characters: 32 for the branch, 3 for the service, 24 for the project id, 4 for `--`.
 const MAX_SLUG = 32;
@@ -12,7 +11,7 @@ const MAX_SLUG = 32;
  */
 export function branchHost(
   branch: string,
-  service: ServiceName,
+  service: string,
   projectId: string,
   previewDomain: string,
 ): string {

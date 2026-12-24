@@ -23,11 +23,12 @@ test('init names the repo after the root commit and passes the install on', asyn
     } as never,
     new DeployAgentMapper(config as never),
     {
-      assertProjectAccess: async () => ({
+      assertCanPush: async () => ({
         organizationId: 'org',
         teamMembers: [],
       }),
     } as never,
+    {} as never,
     {} as never,
     config as never,
   );

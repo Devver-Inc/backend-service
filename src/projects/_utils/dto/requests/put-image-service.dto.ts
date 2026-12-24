@@ -125,7 +125,9 @@ export class PutImageServiceDto {
   @ApiPropertyOptional({
     type: 'object',
     additionalProperties: { type: 'string' },
-    example: { POSTGRES_PASSWORD: 'a-password' },
+    description:
+      'Values may use `${secret.NAME}` and `${<service>.url}`, replaced when this is sent',
+    example: { POSTGRES_PASSWORD: '${secret.DB_PASSWORD}' },
   })
   @IsOptional()
   @IsStringRecord()
