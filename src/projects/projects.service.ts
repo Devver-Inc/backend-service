@@ -1,12 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { ArgoCdSyncService } from 'src/argocd/argocd-sync.service';
-import {
-  ConflictException,
-  forwardRef,
-  Inject,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { toPaginatedDto } from 'src/_utils/pagination/pagination.mapper';
 import { PaginationDto } from 'src/_utils/pagination/responses/pagination.dto';
@@ -30,17 +24,10 @@ import { ProjectsExceptions } from './_utils/errors/projects-exceptions';
 import { ProjectDomain } from './project.domain';
 import { ProjectsMapper } from './project.mapper';
 import { ProjectDocument } from './project.schema';
-import {
-  DatabaseLink,
-  DatabaseSize,
-  DatabaseType,
-  ManifestStatus,
-  OverlayAccessControl,
-} from './project.types';
+import { ManifestStatus, OverlayAccessControl } from './project.types';
 import { ProjectsRepository } from './projects.repository';
 import { ProjectValuesYamlGenerator } from './infrastructure/project-values-yaml.generator';
-import { DatabasesService } from './databases.service';
-import { DatabaseConfigurationDto } from './_utils/dto/requests/database-configuration.dto';
+import { ImageServicesService } from './image-services.service';
 
 @Injectable()
 export class ProjectsService {
@@ -55,7 +42,7 @@ export class ProjectsService {
     private readonly configService: ConfigService<EnvironmentVariables, true>,
     private readonly vault: VaultService,
     private readonly yamlGenerator: ProjectValuesYamlGenerator,
-    private readonly databases: DatabasesService,
+    private readonly imageServices: ImageServicesService,
     @Inject(forwardRef(() => DeployAgentService))
     private readonly deployAgentService: DeployAgentService,
     private readonly argoCdSync: ArgoCdSyncService,
@@ -72,131 +59,21 @@ export class ProjectsService {
       dto.teamMemberIds,
     );
 
-    this.assertDatabaseRequestsAreValid(dto);
-
     const project = await this.projectsRepository.create(
       ProjectDomain.create(dto, organization.id, user.id),
     );
     const projectId = project._id.toString();
-    const databases = project.databaseConfigurations ?? [];
-
-    // Without its credentials in Vault the project is unusable.
-    try {
-      for (const database of databases) {
-        await this.databases.writeCredentials(projectId, database.type);
-      }
-    } catch (error) {
-      // Vault is likely down too: keep the original error.
-      await this.databases
-        .deleteCredentials(
-          projectId,
-          databases.map((d) => d.type),
-        )
-        .catch(() => {});
-      await this.projectsRepository.deleteById(projectId);
-      throw error;
-    }
-
-    if (!(await this.publishProjectManifest(project, organization)).published) {
-      for (const database of databases) {
-        await this.projectsRepository.updateDatabaseManifestStatus(
-          projectId,
-          database.name,
-          ManifestStatus.FAILED,
-        );
-      }
-      return this.projectsMapper.toProjectLightDto(project);
-    }
-
-    for (const database of databases) {
-      await this.databases.publish(projectId, database);
-    }
-    this.argoCdSync.projectPublished(projectId, {
-      created: true,
-      services: databases.map((database) => database.name),
-      secretsChanged: false,
-    });
-    return this.projectsMapper.toProjectLightDto(project);
-  }
-
-  async addDatabase(
-    projectId: string,
-    request: DatabaseConfigurationDto,
-    user: LogtoUserWithOrganizations,
-  ): Promise<GetProjectDto> {
-    const project = await this.getProjectWithAccessCheck(projectId, user);
-    if (project.databaseConfigurations?.some((d) => d.type === request.type)) {
-      throw this.exceptions.DATABASE_ALREADY_EXISTS;
-    }
-    this.databases.assertOffered(request);
-
-    await this.databases.writeCredentials(projectId, request.type);
-    const updated = await this.updateAndSave(project, (d) =>
-      d.addDatabase(request),
-    ).catch(async (error: unknown) => {
-      await this.databases
-        .deleteCredentials(projectId, [request.type])
-        .catch(() => {});
-      throw error;
-    });
-    await this.databases.publish(
-      projectId,
-      this.databases.databaseOf(updated, request.type),
+    const { published } = await this.publishProjectManifest(
+      project,
+      organization,
     );
-    this.argoCdSync.projectPublished(projectId, {
-      created: false,
-      services: [request.type],
-      secretsChanged: false,
-    });
-    return this.toFullProjectDto(updated);
-  }
-
-  async changeDatabaseSize(
-    projectId: string,
-    type: DatabaseType,
-    size: DatabaseSize,
-    user: LogtoUserWithOrganizations,
-  ): Promise<GetProjectDto> {
-    const project = await this.getProjectWithAccessCheck(projectId, user);
-    const database = this.databases.databaseOf(project, type);
-    const updated = await this.projectsRepository.updateDatabaseSize(
-      projectId,
-      database.name,
-      size,
-    );
-    await this.databases.publish(
-      projectId,
-      this.databases.databaseOf(updated, type),
-    );
-    this.argoCdSync.projectPublished(projectId, {
-      created: false,
-      services: [type],
-      secretsChanged: false,
-    });
-    return this.toFullProjectDto(updated);
-  }
-
-  async removeDatabase(
-    projectId: string,
-    type: DatabaseType,
-    user: LogtoUserWithOrganizations,
-  ): Promise<void> {
-    const project = await this.getProjectWithAccessCheck(projectId, user);
-    const database = this.databases.databaseOf(project, type);
-    const linked = await this.deployAgentService.deploymentsLinkedTo(
-      projectId,
-      type,
-    );
-    if (linked.length) {
-      throw new ConflictException({
-        code: 'DATABASE_IN_USE',
-        message: 'Ready deployments still link this database.',
-        deploymentIds: linked,
+    if (published) {
+      this.argoCdSync.projectPublished(projectId, {
+        created: true,
+        secretsChanged: false,
       });
     }
-    await this.databases.unpublish(projectId, [database]);
-    await this.databases.deleteCredentials(projectId, [type]);
-    await this.projectsRepository.removeDatabase(projectId, database.name);
+    return this.projectsMapper.toProjectLightDto(project);
   }
 
   findProjectById = (projectId: string): Promise<ProjectDocument> =>
@@ -208,12 +85,6 @@ export class ProjectsService {
       .then(({ overlayAccessControl }) => ({
         commentPermission: overlayAccessControl.commentPermission,
       }));
-
-  resolveDatabaseLinks = (
-    project: ProjectDocument,
-    databaseLinks: DatabaseLink[],
-  ): Promise<Record<string, string>> =>
-    this.databases.resolveLinks(project, databaseLinks);
 
   findByProjectAndOrganizationId = (
     projectId: string,
@@ -263,6 +134,8 @@ export class ProjectsService {
     user: LogtoUserWithOrganizations,
   ): Promise<GetProjectDto> {
     const project = await this.getProjectWithAccessCheck(projectId, user);
+    if (dto.size)
+      await this.imageServices.assertProjectFits(projectId, dto.size);
     const updated = await this.updateAndSave(project, (d) => d.update(dto));
 
     const { published, secretsChanged } = await this.publishProjectManifest(
@@ -272,7 +145,6 @@ export class ProjectsService {
     if (published) {
       this.argoCdSync.projectPublished(projectId, {
         created: false,
-        services: [],
         secretsChanged,
       });
     }
@@ -293,18 +165,13 @@ export class ProjectsService {
    * values.yaml deletes the Argo app and the p-<id> namespace with the agent.
    */
   async deleteProjectCascade(projectId: string): Promise<void> {
-    const project = await this.projectsRepository.findById(projectId);
-    const databases = project.databaseConfigurations ?? [];
-    await this.databases.unpublish(projectId, databases);
+    await this.projectsRepository.findById(projectId);
+    await this.imageServices.removeAll(projectId);
     await this.githubService.deleteValuesYaml(projectId);
 
     await this.deployAgentService.deleteProjectState(projectId);
     await this.projectsRepository.deleteComments(projectId);
     await this.vault.delete(vaultPaths.agent(projectId));
-    await this.databases.deleteCredentials(
-      projectId,
-      databases.map((d) => d.type),
-    );
     await this.projectsRepository.deleteById(projectId);
     this.logger.log(`Project ${projectId} deleted`);
   }
@@ -406,8 +273,6 @@ export class ProjectsService {
       const deployAgentConfig = this.configService.get('DEPLOY_AGENT', {
         infer: true,
       });
-      // No connection string: the agent gets one with each /databases call,
-      // so rotating a password never restarts it.
       const secrets = {
         DEVVER_SECRET: agentToken(
           deployAgentConfig.DEPLOY_AGENT_SECRET,
@@ -422,7 +287,7 @@ export class ProjectsService {
           {
             id: projectId,
             name: project.name,
-            machineConfiguration: project.machineConfiguration,
+            size: project.size,
           },
           organization,
           {
@@ -480,20 +345,5 @@ export class ProjectsService {
     ]);
 
     return this.projectsMapper.toProjectDto(project, createdBy, teamMembers);
-  }
-
-  private assertDatabaseRequestsAreValid(dto: CreateProjectDto): void {
-    if (!dto.databaseConfigurations?.length) {
-      return;
-    }
-
-    const types = new Set<DatabaseType>();
-    for (const configuration of dto.databaseConfigurations) {
-      if (types.has(configuration.type)) {
-        throw this.exceptions.DUPLICATE_DATABASE_TYPE;
-      }
-      types.add(configuration.type);
-      this.databases.assertOffered(configuration);
-    }
   }
 }

@@ -19,7 +19,6 @@ import {
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
 import { ProjectDomain } from 'src/projects/project.domain';
 import { ProjectDocument } from 'src/projects/project.schema';
-import { DatabaseType } from 'src/projects/project.types';
 import { ProjectsService } from 'src/projects/projects.service';
 import { CreateAgentDeploymentDto } from './_utils/dto/requests/create-deployment.dto';
 import { InitProjectDto } from './_utils/dto/requests/init-project.dto';
@@ -84,26 +83,6 @@ export class DeployAgentService {
 
   isAgentHealthy = (projectId: string): Promise<boolean> =>
     this.deployAgentRequests.health(projectId);
-
-  deploymentsLinkedTo = async (
-    projectId: string,
-    engine: DatabaseType,
-  ): Promise<string[]> =>
-    (
-      await this.deployAgentRepository.findDeployments({
-        projectId,
-        status: 'ready',
-      })
-    )
-      .filter((d) => d.dbLinks?.some((link) => link.engine === engine))
-      .map((d) => d.deploymentId);
-
-  createPostgresDatabase = (
-    projectId: string,
-    name: string,
-    url: string,
-  ): Promise<void> =>
-    this.deployAgentRequests.createPostgresDatabase(projectId, name, url);
 
   /**
    * `devver init`: the repo is named after the code's root commit, so every
@@ -252,12 +231,7 @@ export class DeployAgentService {
       repo: dto.rootCommit,
       status: 'ready',
     });
-    const env = {
-      ...dto.env,
-      ...(dto.dbLinks?.length
-        ? await this.projectsService.resolveDatabaseLinks(project, dto.dbLinks)
-        : {}),
-    };
+    const env = dto.env ?? {};
     const branch = dto.branch ?? null;
     // Another branch on the same commit gets its own deployment, so its branch URL exists.
     const deployed = ready.find(
@@ -321,7 +295,6 @@ export class DeployAgentService {
         secondParentDeploymentId: amended?.secondParentDeploymentId ?? null,
         serviceName,
         service: dto.service,
-        dbLinks: dto.dbLinks,
         branch,
       },
       env,
@@ -380,7 +353,6 @@ export class DeployAgentService {
         secondParentDeploymentId: second.deploymentId,
         serviceName: first.serviceName,
         service: first.service,
-        dbLinks: first.dbLinks,
       },
       env,
       response,
@@ -476,7 +448,6 @@ export class DeployAgentService {
           commit: deployment.commit,
           serviceName: deployment.serviceName,
           service: deployment.service,
-          dbLinks: deployment.dbLinks,
           branch: deployment.branch,
         });
       } else {

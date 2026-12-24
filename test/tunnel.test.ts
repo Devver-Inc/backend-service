@@ -4,12 +4,16 @@ import { once } from 'node:events';
 import { createServer, Server } from 'node:http';
 import { AddressInfo, createServer as createTcpServer } from 'node:net';
 import { after, before, test } from 'node:test';
-import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { WebSocket } from 'ws';
 import { TunnelService } from 'src/projects/tunnel.service';
 
 const PROJECT_ID = '6650a1b2c3d4e5f6a7b8c9d0';
-const PATH = `/api/v1/projects/${PROJECT_ID}/databases/postgres/tunnel`;
+const PATH = `/api/v1/projects/${PROJECT_ID}/services/db/tunnel`;
 
 let api: Server;
 let apiPort: number;
@@ -40,9 +44,16 @@ before(async () => {
   const projects = {
     assertProjectAccess: async () => ({ _id: PROJECT_ID }),
   };
-  const databases = {
-    assertCanConnect: (_: unknown, __: unknown, user: { id: string }) => {
+  const services = {
+    tunnelPort: async (
+      _: unknown,
+      name: string,
+      port: string | null,
+      user: { id: string },
+    ) => {
       if (user.id !== 'dev') throw new ForbiddenException('PUSH_NOT_ALLOWED');
+      if (name !== 'db' || port) throw new NotFoundException();
+      return 5432;
     },
   };
   class LocalTunnel extends TunnelService {
@@ -54,7 +65,7 @@ before(async () => {
     {} as never,
     logto as never,
     projects as never,
-    databases as never,
+    services as never,
   );
 
   api = createServer().listen(0);
@@ -81,7 +92,7 @@ const refusal = (ws: WebSocket) =>
     ws.on('unexpected-response', (_, res) => resolve(res.statusCode ?? 0)),
   );
 
-test('a developer of the project reaches the database: bytes go both ways', async () => {
+test('a developer of the project reaches the service: bytes go both ways', async () => {
   const ws = open('dev');
   await once(ws, 'open');
   ws.send(Buffer.from('SELECT 1'));
@@ -90,11 +101,12 @@ test('a developer of the project reaches the database: bytes go both ways', asyn
   ws.close();
 });
 
-test('no token, a viewer, or another path: refused before any byte reaches the database', async () => {
+test('no token, a viewer, or another path: refused before any byte reaches the service', async () => {
   assert.equal(await refusal(open()), 401);
   assert.equal(await refusal(open('viewer')), 403);
   assert.equal(
     await refusal(open('dev', `/api/v1/projects/${PROJECT_ID}/tunnel`)),
     404,
   );
+  assert.equal(await refusal(open('dev', `${PATH}?port=nope`)), 404);
 });

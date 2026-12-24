@@ -1,18 +1,13 @@
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  ArrayUnique,
   IsBoolean,
-  IsArray,
-  IsEnum,
-  IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { DatabaseLink, DatabaseType } from 'src/projects/project.types';
 import {
   BRANCH_PATTERN,
   COMMIT_PATTERN,
@@ -60,22 +55,6 @@ export class ServicesDto implements Services {
   web?: ServiceConfigDto;
 }
 
-export class DatabaseLinkDto implements DatabaseLink {
-  @ApiProperty({ example: 'DATABASE_URL' })
-  @IsString()
-  @Matches(/^[A-Za-z_][A-Za-z0-9_]*$/, { message: 'INVALID_ENV_NAME' })
-  env: string;
-
-  @ApiProperty({ enum: DatabaseType, example: DatabaseType.MONGO })
-  @IsEnum(DatabaseType)
-  engine: DatabaseType;
-
-  @ApiProperty({ example: 'myapp_prod' })
-  @IsString()
-  @IsNotEmpty()
-  database: string;
-}
-
 export class CreateAgentDeploymentDto {
   @ApiProperty({ example: '9fceb02d0ae598e95dc970b74767f19372d61af8' })
   @IsString()
@@ -113,24 +92,6 @@ export class CreateAgentDeploymentDto {
   @ValidateNested()
   @Type(() => ServicesDto)
   service: ServicesDto;
-
-  @ApiPropertyOptional({
-    type: () => DatabaseLinkDto,
-    isArray: true,
-    example: [
-      {
-        env: 'DATABASE_URL',
-        engine: DatabaseType.MONGO,
-        database: 'myapp_prod',
-      },
-    ],
-  })
-  @IsOptional()
-  @IsArray()
-  @ArrayUnique((link: DatabaseLinkDto) => link.env)
-  @ValidateNested({ each: true })
-  @Type(() => DatabaseLinkDto)
-  dbLinks?: DatabaseLinkDto[];
 
   @ApiPropertyOptional({
     type: 'object',

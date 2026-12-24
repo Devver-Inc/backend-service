@@ -41,9 +41,9 @@ function setup(syncFailures: AxiosError[] = []) {
       },
       {
         kind: 'Pod',
-        name: `${APP}-postgres-0`,
+        name: 'db-0',
         namespace: APP,
-        parentRefs: [{ kind: 'StatefulSet', name: `${APP}-postgres` }],
+        parentRefs: [{ kind: 'StatefulSet', name: 'db' }],
       },
     ],
     deleteResource: async (
@@ -64,26 +64,19 @@ function setup(syncFailures: AxiosError[] = []) {
   return { service, calls };
 }
 
-test('a new project waits for its Application, then syncs it and its database', async () => {
+test('a new project waits for its Application, then syncs it', async () => {
   const { service, calls } = setup([httpError(404), httpError(403)]);
   await service.apply(PROJECT_ID, {
     created: true,
-    services: ['postgres'],
     secretsChanged: false,
   });
-  assert.deepEqual(calls, [
-    `sync ${APP}`,
-    `sync ${APP}`,
-    `sync ${APP}`,
-    `sync ${APP}-postgres`,
-  ]);
+  assert.deepEqual(calls, [`sync ${APP}`, `sync ${APP}`, `sync ${APP}`]);
 });
 
 test('changed secrets refresh the ExternalSecret, wait for ESO, then recreate only the agent pod', async () => {
   const { service, calls } = setup();
   await service.apply(PROJECT_ID, {
     created: false,
-    services: [],
     secretsChanged: true,
   });
   assert.deepEqual(calls, [
@@ -101,7 +94,6 @@ test('an update without secret changes only syncs: previews keep running', async
   ]);
   await service.apply(PROJECT_ID, {
     created: false,
-    services: [],
     secretsChanged: false,
   });
   assert.deepEqual(calls, [`sync ${APP}`]);
@@ -112,8 +104,19 @@ test('other Argo errors are not retried', async () => {
   await assert.rejects(
     service.apply(PROJECT_ID, {
       created: true,
-      services: [],
       secretsChanged: false,
     }),
   );
+});
+
+test('a service whose env changed is synced, then only its own pod is recreated', async () => {
+  const { service, calls } = setup();
+  await service.applyService(PROJECT_ID, 'db', { secretsChanged: true });
+  assert.deepEqual(calls, [
+    `sync ${APP}-db`,
+    'refresh ExternalSecret/db-env',
+    'read ExternalSecret',
+    'read ExternalSecret',
+    'delete Pod/db-0',
+  ]);
 });

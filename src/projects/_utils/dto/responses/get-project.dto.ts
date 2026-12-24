@@ -1,6 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { MachineConfigurationResponseDto } from './machine-configuration-response.dto';
-import { DatabaseConfigurationResponseDto } from './database-configuration-response.dto';
+import { Size } from 'src/projects/project.types';
 import { OverlayAccessControlResponseDto } from './overlay-access-control-response.dto';
 import { GetUserLightDto } from 'src/users/_utils/dto/responses/get-user-light.dto';
 
@@ -23,20 +22,14 @@ export class GetProjectDto {
   @ApiPropertyOptional({ type: () => GetUserLightDto, nullable: true })
   createdBy: GetUserLightDto | null;
 
-  @ApiProperty({ type: () => MachineConfigurationResponseDto })
-  machineConfiguration: MachineConfigurationResponseDto;
+  @ApiProperty({ enum: Size, example: Size.S })
+  size: Size;
 
   @ApiProperty({ type: () => GetUserLightDto, isArray: true })
   teamMembers: GetUserLightDto[];
 
   @ApiProperty({ type: () => OverlayAccessControlResponseDto })
   overlayAccessControl: OverlayAccessControlResponseDto;
-
-  @ApiProperty({
-    type: () => DatabaseConfigurationResponseDto,
-    isArray: true,
-  })
-  databaseConfigurations: DatabaseConfigurationResponseDto[];
 
   @ApiProperty({ example: '2024-01-15T10:30:00.000Z' })
   createdAt: Date;

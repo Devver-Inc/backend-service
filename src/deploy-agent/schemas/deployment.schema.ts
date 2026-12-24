@@ -2,7 +2,6 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 import { ServiceName, Services } from '../_utils/types/agent.types';
 import { DeploymentRecordStatus } from '../_utils/types/deployment.types';
-import { DatabaseLink } from 'src/projects/project.types';
 
 export type DeploymentDocument = HydratedDocument<Deployment>;
 
@@ -55,9 +54,6 @@ export class Deployment {
 
   @Prop({ type: Object, required: true })
   service: Services;
-
-  @Prop({ type: [Object] })
-  dbLinks?: DatabaseLink[];
 
   /** Git branch it was deployed from; its latest deployment of a service owns the branch URL. */
   @Prop({ type: String, default: null })

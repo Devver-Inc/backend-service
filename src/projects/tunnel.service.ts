@@ -13,21 +13,19 @@ import { projectNamespace } from 'src/_utils/functions/project-keys.function';
 import { userWithOrganizations } from 'src/logto/_utils/decorator/connected-user.decorator';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
 import { LogtoService } from 'src/logto/logto.service';
-import { DatabasesService } from './databases.service';
-import { databaseHost, databasePort } from './infrastructure/database-engines';
-import { DatabaseType } from './project.types';
+import { ImageServicesService } from './image-services.service';
 import { ProjectsService } from './projects.service';
 
 const PATH =
-  /^\/api\/v1\/projects\/([0-9a-f]{24})\/databases\/(mongo|postgres|valkey)\/tunnel$/;
+  /^\/api\/v1\/projects\/([0-9a-f]{24})\/services\/([a-z0-9-]{1,15})\/tunnel$/;
 const PING_MS = 30_000;
 const IDLE_MS = 30 * 60_000;
 const CONNECT_TIMEOUT_MS = 10_000;
 const MAX_PER_USER = 10;
 
 /**
- * `devver db connect`: one WebSocket per local TCP connection, its bytes
- * copied to the database's Service. Authenticated like any route (Logto
+ * One WebSocket per local TCP connection, its bytes copied to a port of an
+ * image service (`?port=<name>`, the first by default). Authenticated like any route (Logto
  * bearer token), nothing is stored, so any replica takes the connection.
  */
 @Injectable()
@@ -41,7 +39,7 @@ export class TunnelService implements OnApplicationBootstrap {
     private readonly adapterHost: HttpAdapterHost,
     private readonly logtoService: LogtoService,
     private readonly projectsService: ProjectsService,
-    private readonly databasesService: DatabasesService,
+    private readonly imageServices: ImageServicesService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -56,11 +54,12 @@ export class TunnelService implements OnApplicationBootstrap {
 
   protected target(
     projectId: string,
-    type: DatabaseType,
+    service: string,
+    port: number,
   ): { host: string; port: number } {
     return {
-      host: `${databaseHost(projectId, type)}.${projectNamespace(projectId)}.svc.cluster.local`,
-      port: databasePort(type),
+      host: `${service}.${projectNamespace(projectId)}.svc.cluster.local`,
+      port,
     };
   }
 
@@ -69,10 +68,11 @@ export class TunnelService implements OnApplicationBootstrap {
     client: Duplex,
     head: Buffer,
   ): Promise<void> {
-    const match = PATH.exec(new URL(request.url ?? '/', 'http://x').pathname);
+    const url = new URL(request.url ?? '/', 'http://x');
+    const match = PATH.exec(url.pathname);
     if (!match) return refuse(client, 404);
     const projectId = match[1];
-    const type = match[2] as DatabaseType;
+    const service = match[2];
 
     let user: LogtoUserWithOrganizations | null;
     try {
@@ -87,12 +87,18 @@ export class TunnelService implements OnApplicationBootstrap {
       return refuse(client, statusOf(error) === 403 ? 403 : 401);
     }
     if (!user) return refuse(client, 401);
+    let servicePort: number;
     try {
       const project = await this.projectsService.assertProjectAccess(
         projectId,
         user,
       );
-      this.databasesService.assertCanConnect(project, type, user);
+      servicePort = await this.imageServices.tunnelPort(
+        project,
+        service,
+        url.searchParams.get('port'),
+        user,
+      );
     } catch (error) {
       return refuse(client, statusOf(error) ?? 500);
     }
@@ -101,11 +107,11 @@ export class TunnelService implements OnApplicationBootstrap {
       return refuse(client, 429);
     }
 
-    const { host, port } = this.target(projectId, type);
+    const { host, port } = this.target(projectId, service, servicePort);
     const upstream = await reach(host, port).catch(() => undefined);
     if (!upstream) return refuse(client, 502);
     this.wss.handleUpgrade(request, client, head, (ws) =>
-      this.pipe(ws, upstream, userId, `${projectId}/${type}`),
+      this.pipe(ws, upstream, userId, `${projectId}/${service}`),
     );
   }
 

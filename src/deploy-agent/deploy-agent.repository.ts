@@ -44,7 +44,7 @@ export class DeployAgentRepository {
     deploymentId: string,
     code: Pick<
       NewDeploymentData,
-      'commit' | 'serviceName' | 'service' | 'dbLinks' | 'branch'
+      'commit' | 'serviceName' | 'service' | 'branch'
     >,
   ): Promise<void> =>
     this.deploymentModel

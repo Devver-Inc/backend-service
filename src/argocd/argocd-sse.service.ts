@@ -20,14 +20,12 @@ import {
 } from './_utils/constants/argocd.constants';
 import { DeployAgentService } from 'src/deploy-agent/deploy-agent.service';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
-import { ProjectsService } from 'src/projects/projects.service';
+import { ImageServicesService } from 'src/projects/image-services.service';
 import { projectNamespace } from 'src/_utils/functions/project-keys.function';
-import { ProjectDocument } from 'src/projects/project.schema';
-import { DatabaseType } from 'src/projects/project.types';
 
-interface DatabaseApp {
+interface ServiceApp {
   appName: string;
-  type: DatabaseType;
+  name: string;
 }
 
 const POLLING_INTERVAL_MS = 5_000;
@@ -41,7 +39,7 @@ export class ArgoCdSseService {
   constructor(
     private readonly argoCdRequests: ArgoCdRequests,
     private readonly deployAgentService: DeployAgentService,
-    private readonly projectsService: ProjectsService,
+    private readonly imageServicesService: ImageServicesService,
   ) {}
 
   async getStatusByProject(
@@ -53,8 +51,11 @@ export class ArgoCdSseService {
       user,
     );
     const probe = this.buildProbe(projectId);
-    const project = await this.projectsService.findProjectById(projectId);
-    return this.getCurrentStatus(appName, probe, this.databaseApps(project));
+    return this.getCurrentStatus(
+      appName,
+      probe,
+      await this.serviceApps(projectId),
+    );
   }
 
   async watchStatusByProject(
@@ -66,8 +67,7 @@ export class ArgoCdSseService {
       user,
     );
     const probe = this.buildProbe(projectId);
-    const project = await this.projectsService.findProjectById(projectId);
-    return this.watchStatus(appName, probe, this.databaseApps(project));
+    return this.watchStatus(appName, probe, await this.serviceApps(projectId));
   }
 
   // Bound to the project only: the stream is shared by every subscriber.
@@ -78,7 +78,7 @@ export class ArgoCdSseService {
   private getCurrentStatus = async (
     appName: string,
     probe?: () => Promise<boolean>,
-    databases: DatabaseApp[] = [],
+    services: ServiceApp[] = [],
   ): Promise<ArgoDeploymentStatusEvent> => {
     const application = this.toApplicationStatus(
       await this.argoCdRequests.getApplicationStatus(appName),
@@ -86,12 +86,9 @@ export class ArgoCdSseService {
     );
     const applications = [application];
 
-    for (const database of databases) {
+    for (const service of services) {
       applications.push(
-        await this.getOptionalApplicationStatus(
-          database.appName,
-          database.type,
-        ),
+        await this.getOptionalApplicationStatus(service.appName, service.name),
       );
     }
 
@@ -124,16 +121,16 @@ export class ArgoCdSseService {
   private watchStatus(
     appName: string,
     probe?: () => Promise<boolean>,
-    databases: DatabaseApp[] = [],
+    services: ServiceApp[] = [],
   ): Observable<MessageEvent> {
-    const streamKey = [appName, ...databases.map((d) => d.appName)].join(':');
+    const streamKey = [appName, ...services.map((s) => s.appName)].join(':');
     const existing = this.streams.get(streamKey);
     if (existing) return existing;
 
     const status$ = interval(POLLING_INTERVAL_MS).pipe(
       startWith(0),
       switchMap(() =>
-        this.getCurrentStatus(appName, probe, databases).catch((err) => {
+        this.getCurrentStatus(appName, probe, services).catch((err) => {
           this.logger.warn(
             `Failed to fetch ArgoCD status for "${appName}": ${err instanceof Error ? err.message : String(err)}`,
           );
@@ -168,14 +165,12 @@ export class ArgoCdSseService {
     return stream$;
   }
 
-  private databaseApps(project: ProjectDocument): DatabaseApp[] {
-    const namespace = projectNamespace(project._id.toString());
-    return (project.databaseConfigurations ?? [])
-      .filter((database) => database.enabled)
-      .map((database) => ({
-        appName: `${namespace}-${database.name}`,
-        type: database.type,
-      }));
+  private async serviceApps(projectId: string): Promise<ServiceApp[]> {
+    const names = await this.imageServicesService.names(projectId);
+    return names.map((name) => ({
+      appName: `${projectNamespace(projectId)}-${name}`,
+      name,
+    }));
   }
 
   private toApplicationStatus(
@@ -194,7 +189,7 @@ export class ArgoCdSseService {
 
   private async getOptionalApplicationStatus(
     appName: string,
-    type: DatabaseType,
+    type: string,
   ): Promise<ArgoApplicationDeploymentStatus> {
     try {
       return this.toApplicationStatus(

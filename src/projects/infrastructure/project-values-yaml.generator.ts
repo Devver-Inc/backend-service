@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { dump } from 'js-yaml';
-import { MachineConfiguration } from '../project.types';
+import { Size } from '../project.types';
+import { AGENT_USAGE, CPU_BURST, PROJECT_QUOTAS } from '../sizes';
 import { DEFAULT_STORAGE_CLASS } from './deployment.constants';
 
 export interface AgentValuesConfig {
@@ -18,13 +19,13 @@ export class ProjectValuesYamlGenerator {
     project: {
       id: string;
       name: string;
-      machineConfiguration: MachineConfiguration;
+      size: Size;
     },
     organization: { id: string; name: string },
     config: AgentValuesConfig,
   ): string {
-    const memory = `${Math.round(project.machineConfiguration.ram * 1024)}Mi`;
-    const cpu = `${Math.round(project.machineConfiguration.cpuCores * 1000)}m`;
+    const quota = PROJECT_QUOTAS[project.size];
+    const { memoryMi, cpuMillis } = AGENT_USAGE;
 
     return dump({
       // organization.domain comes from the ApplicationSet (the cluster's domain).
@@ -45,9 +46,15 @@ export class ProjectValuesYamlGenerator {
           DEVVER_BACKEND_URL: config.backendUrl,
         },
       },
+      // ResourceQuota of the namespace.
+      quota: {
+        memory: `${quota.memoryMi}Mi`,
+        cpu: `${quota.cpuMillis}m`,
+        storage: `${quota.diskGi}Gi`,
+      },
       resources: {
-        requests: { memory, cpu },
-        limits: { memory: '2Gi', cpu: '2000m' },
+        requests: { memory: `${memoryMi / 2}Mi`, cpu: `${cpuMillis}m` },
+        limits: { memory: `${memoryMi}Mi`, cpu: `${cpuMillis * CPU_BURST}m` },
       },
       persistence: {
         enabled: true,

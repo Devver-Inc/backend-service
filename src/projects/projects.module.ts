@@ -8,11 +8,14 @@ import { ProjectsExceptions } from './_utils/errors/projects-exceptions';
 import { ProjectsMapper } from './project.mapper';
 import { Project, ProjectSchema } from './project.schema';
 import { Comment, CommentSchema } from 'src/comments/comments.schema';
-import { DatabasesController, ProjectsController } from './projects.controller';
+import { ImageService, ImageServiceSchema } from './image-service.schema';
+import { ImageServicesController } from './image-services.controller';
+import { ImageServicesRepository } from './image-services.repository';
+import { ImageServicesService } from './image-services.service';
+import { ProjectsController } from './projects.controller';
 import { ProjectsRepository } from './projects.repository';
 import { ProjectsService } from './projects.service';
 import { ProjectValuesYamlGenerator } from './infrastructure/project-values-yaml.generator';
-import { DatabasesService } from './databases.service';
 import { TunnelService } from './tunnel.service';
 
 @Module({
@@ -21,21 +24,23 @@ import { TunnelService } from './tunnel.service';
     MongooseModule.forFeature([
       { name: Project.name, schema: ProjectSchema },
       { name: Comment.name, schema: CommentSchema },
+      { name: ImageService.name, schema: ImageServiceSchema },
     ]),
     forwardRef(() => LogtoModule),
     forwardRef(() => UsersModule),
     forwardRef(() => DeployAgentModule),
   ],
-  controllers: [ProjectsController, DatabasesController],
+  controllers: [ProjectsController, ImageServicesController],
   providers: [
     ProjectsService,
     ProjectsRepository,
     ProjectsMapper,
     ProjectsExceptions,
     ProjectValuesYamlGenerator,
-    DatabasesService,
+    ImageServicesService,
+    ImageServicesRepository,
     TunnelService,
   ],
-  exports: [ProjectsService, ProjectsMapper],
+  exports: [ProjectsService, ProjectsMapper, ImageServicesService],
 })
 export class ProjectsModule {}

@@ -11,11 +11,12 @@ export const agentToken = (masterSecret: string, projectId: string): string =>
   createHmac('sha256', masterSecret).update(projectId).digest('hex');
 
 // Relative to kubernetes-cluster/<org>/<env>/ (infra convention). app is synced by
-// ESO into the agent pod; deployments/* is read only by the backend.
+// ESO into the agent pod, services/* into each image service's; deployments/* is
+// read only by the backend.
 export const vaultPaths = {
   agent: (projectId: string) => `clients/${projectNamespace(projectId)}/app`,
-  database: (projectId: string, type: string) =>
-    `clients/${projectNamespace(projectId)}/${type}`,
+  service: (projectId: string, name: string) =>
+    `clients/${projectNamespace(projectId)}/services/${name}`,
   deployment: (projectId: string, deploymentId: string) =>
     `clients/${projectNamespace(projectId)}/deployments/${deploymentId}`,
 };
