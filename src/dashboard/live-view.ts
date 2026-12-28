@@ -11,7 +11,7 @@ import type {
 import type { DeploymentLean } from 'src/deploy-agent/deploy-agent.repository';
 import type { ServiceLean } from 'src/projects/services.repository';
 import { Size } from 'src/projects/project.types';
-import { PROJECT_QUOTAS, projectUsage } from 'src/projects/sizes';
+import { PROJECT_QUOTAS, projectUsage, WORKSPACE_GI } from 'src/projects/sizes';
 import type {
   DeploymentMetrics,
   LiveMetrics,
@@ -146,8 +146,7 @@ export const liveView = (
     if (memoryShare >= MEMORY_HIGH) {
       alert('MEMORY_HIGH', 'critical', round(memoryShare, 2));
     }
-    const diskShare =
-      diskUsedGi && reserved.diskGi ? diskUsedGi / reserved.diskGi : 0;
+    const diskShare = (diskUsedGi ?? 0) / WORKSPACE_GI;
     if (diskShare >= DISK_HIGH) {
       alert('DISK_HIGH', 'critical', round(diskShare, 2));
     }

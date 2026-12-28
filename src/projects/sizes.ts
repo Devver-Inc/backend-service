@@ -6,7 +6,7 @@ export interface Usage {
   diskGi: number;
 }
 
-/** What a project's services may reserve: memory limits, CPU requests and volumes, summed. */
+/** What a project's services may take: the memory and CPU of their sizes and their volumes, summed. */
 export const PROJECT_QUOTAS: Record<Size, Usage> = {
   s: { memoryMi: 4096, cpuMillis: 1000, diskGi: 20 },
   m: { memoryMi: 8192, cpuMillis: 2000, diskGi: 40 },
@@ -32,8 +32,30 @@ export const SERVICE_SIZES: Record<
   l: { memoryMi: 2048, cpuMillis: 500 },
 };
 
-// A pod may burst to four times the CPU it reserves.
+// A pod may burst to four times the CPU of its size.
 export const CPU_BURST = 4;
+
+interface Requests {
+  memoryMi: number;
+  cpuMillis: number;
+}
+
+/** What Kubernetes sets aside for a pod: less than its size, so that a node holds more of them. */
+export const GIT_REQUESTS: Requests = { memoryMi: 128, cpuMillis: 50 };
+/** The agent included. */
+export const CODE_REQUESTS: Record<Size, Requests> = {
+  s: { memoryMi: 256, cpuMillis: 100 },
+  m: { memoryMi: 384, cpuMillis: 150 },
+  l: { memoryMi: 768, cpuMillis: 300 },
+};
+export const IMAGE_REQUESTS: Record<Size, Requests> = {
+  s: { memoryMi: 256, cpuMillis: 100 },
+  m: { memoryMi: 512, cpuMillis: 200 },
+  l: { memoryMi: 1024, cpuMillis: 400 },
+};
+
+/** `workspace.sizeLimit` of helm-chart-service-template: past it, Kubernetes evicts the code pod. */
+export const WORKSPACE_GI = 10;
 
 export const parseGi = (size: string): number => Number.parseInt(size, 10);
 

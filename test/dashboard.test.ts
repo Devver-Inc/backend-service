@@ -149,6 +149,18 @@ test('usage leaves our agent out, and memory held by old deployments is reported
   assert.deepEqual(view.alerts[1].deploymentIds, ['old']);
 });
 
+test('a code service close to the limit of its temporary disk is reported', () => {
+  const alerts = (diskGi: number) =>
+    liveView(
+      Size.S,
+      [service('web')],
+      [deployment('main1')],
+      metrics({ web: { disk: diskGi * 1024 * MI } }, { main1: { up: 1 } }),
+    ).alerts.map((a) => [a.code, a.value]);
+  assert.deepEqual(alerts(8), []);
+  assert.deepEqual(alerts(9), [['DISK_HIGH', 0.9]]);
+});
+
 test('hours down in a row are one incident', () => {
   const at = (hour: number) => new Date(hour * 3600_000);
   const down = (service: string, hour: number, minutes: number) => ({
