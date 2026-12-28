@@ -117,7 +117,7 @@ test('an image becomes a values.yaml; its env goes to Vault only', async () => {
     secretEnv: { vaultKey: 'services/db' },
     volume: DB.volume,
     resources: {
-      requests: { cpu: '125m', memory: '512Mi' },
+      requests: { cpu: '100m', memory: '256Mi' },
       limits: { cpu: '500m', memory: '512Mi' },
     },
   });
@@ -182,7 +182,7 @@ test('services are added until the project size is full, then refused before any
   await service.put(
     project(),
     'c',
-    { image: 'nginx:1', volume: { path: '/d', size: '5Gi' } },
+    { image: 'nginx:1', volume: { path: '/d', size: '15Gi' } },
     dev,
   );
   const { usage, quota } = await service.list(project());
@@ -226,10 +226,17 @@ test('a code service is an agent pod, created by its first deploy', async () => 
   assert.equal(values.image, undefined);
   assert.equal(values.env.DEVVER_SERVICE_NAME, 'web');
   assert.deepEqual(values.secretEnv, { vaultKey: 'app' });
-  assert.deepEqual(values.volume, { path: '/app', size: '5Gi' });
-  // Its size (1024 Mi) plus our agent, which the usage leaves out.
-  assert.equal(values.resources.limits.memory, '1152Mi');
-  assert.equal((await service.list(project())).usage.memoryMi, 1024);
+  assert.equal(values.volume, undefined);
+  // The limit is its size (1024 Mi) plus our agent, which the usage leaves out.
+  assert.deepEqual(values.resources, {
+    requests: { cpu: '150m', memory: '384Mi' },
+    limits: { cpu: '1000m', memory: '1152Mi' },
+  });
+  assert.deepEqual((await service.list(project())).usage, {
+    memoryMi: 1024,
+    cpuMillis: 250,
+    diskGi: 0,
+  });
   const host = new RegExp(values.ports[0].hostRegexp);
   assert.ok(host.test(`feat-x--web--${HOST}`));
   assert.ok(!host.test(`feat-x--api--${HOST}`));
@@ -495,7 +502,7 @@ test('the quota of the namespace is the project size plus the git pod and the ag
     storage: '45Gi',
   });
   assert.deepEqual(values.resources, {
-    requests: { memory: '256Mi', cpu: '125m' },
+    requests: { memory: '128Mi', cpu: '50m' },
     limits: { memory: '512Mi', cpu: '500m' },
   });
   // Without it the chart renders no preview route to the git pod.

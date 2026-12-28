@@ -484,7 +484,8 @@ const codeSpec = (name: string, size: Size = Size.M): ServiceSpec => ({
   image: null,
   size,
   ports: [],
-  volume: { path: '/app', size: '5Gi' },
+  // Its /app is temporary: a new pod builds its deployments again from the git pod.
+  volume: null,
   links: [],
   command: [],
   args: [],

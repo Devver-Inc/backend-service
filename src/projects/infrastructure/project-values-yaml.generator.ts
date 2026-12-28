@@ -4,6 +4,7 @@ import { Size } from '../project.types';
 import {
   AGENT_MEMORY_MI,
   CPU_BURST,
+  GIT_REQUESTS,
   GIT_USAGE,
   PROJECT_QUOTAS,
   SERVICE_SIZES,
@@ -52,7 +53,10 @@ export class ProjectValuesYamlGenerator {
         storage: `${quota.diskGi + diskGi}Gi`,
       },
       resources: {
-        requests: { memory: `${memoryMi / 2}Mi`, cpu: `${cpuMillis}m` },
+        requests: {
+          memory: `${GIT_REQUESTS.memoryMi}Mi`,
+          cpu: `${GIT_REQUESTS.cpuMillis}m`,
+        },
         limits: { memory: `${memoryMi}Mi`, cpu: `${cpuMillis * CPU_BURST}m` },
       },
       persistence: {

@@ -2,7 +2,13 @@ import { dump } from 'js-yaml';
 import { escapeRegex } from 'src/_utils/functions/escape-regex.function';
 import { agentName } from 'src/_utils/functions/project-keys.function';
 import { ServicePort, ServiceSpec, Size } from '../project.types';
-import { AGENT_MEMORY_MI, CPU_BURST, SERVICE_SIZES } from '../sizes';
+import {
+  AGENT_MEMORY_MI,
+  CODE_REQUESTS,
+  CPU_BURST,
+  IMAGE_REQUESTS,
+  SERVICE_SIZES,
+} from '../sizes';
 
 /** `repository:tag`; the colon of a registry port (`host:5000/app:1`) is not the tag's. */
 const splitImage = (image: string): { repository: string; tag: string } => {
@@ -10,12 +16,21 @@ const splitImage = (image: string): { repository: string; tag: string } => {
   return { repository: image.slice(0, colon), tag: image.slice(colon + 1) };
 };
 
-const resources = (size: Size, extraMemoryMi = 0) => {
+const resources = (
+  size: Size,
+  requests: typeof CODE_REQUESTS,
+  extraMemoryMi = 0,
+) => {
   const { memoryMi, cpuMillis } = SERVICE_SIZES[size];
-  const memory = `${memoryMi + extraMemoryMi}Mi`;
   return {
-    requests: { cpu: `${cpuMillis}m`, memory },
-    limits: { cpu: `${cpuMillis * CPU_BURST}m`, memory },
+    requests: {
+      cpu: `${requests[size].cpuMillis}m`,
+      memory: `${requests[size].memoryMi}Mi`,
+    },
+    limits: {
+      cpu: `${cpuMillis * CPU_BURST}m`,
+      memory: `${memoryMi + extraMemoryMi}Mi`,
+    },
   };
 };
 
@@ -61,7 +76,7 @@ export const imageValuesYaml = (
       secretEnv: { vaultKey: `services/${service.name}` },
     }),
     ...(service.volume && { volume: service.volume }),
-    resources: resources(service.size),
+    resources: resources(service.size, IMAGE_REQUESTS),
   });
 };
 
@@ -102,6 +117,5 @@ export const agentValuesYaml = (
     },
     // DEVVER_SECRET, the same as the git pod's.
     secretEnv: { vaultKey: 'app' },
-    volume: service.volume,
-    resources: resources(service.size, AGENT_MEMORY_MI),
+    resources: resources(service.size, CODE_REQUESTS, AGENT_MEMORY_MI),
   });
