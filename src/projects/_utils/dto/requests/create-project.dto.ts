@@ -2,6 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsEnum,
   IsNotEmpty,
   IsString,
@@ -37,6 +38,15 @@ export class CreateProjectDto {
   @IsArray()
   @IsString({ each: true })
   teamMemberIds: string[];
+
+  @ApiPropertyOptional({
+    default: true,
+    description:
+      "Shows the comment overlay on the project's previews. Changing it restarts the code services",
+  })
+  @Optional()
+  @IsBoolean()
+  overlayEnabled?: boolean;
 
   @ValidateNested()
   @Type(() => OverlayAccessControlDto)

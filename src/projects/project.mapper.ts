@@ -31,6 +31,7 @@ export class ProjectsMapper {
       : null,
     size: project.size,
     teamMembers: this.usersMapper.toUserLightDtoFromArray(teamMembers),
+    overlayEnabled: project.overlayEnabled,
     overlayAccessControl: {
       commentPermission: project.overlayAccessControl?.commentPermission,
     },

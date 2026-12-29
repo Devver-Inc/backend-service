@@ -21,12 +21,13 @@ const dev = {
   id: 'dev',
   selectedOrganizationRoles: [{ roleName: 'developer' }],
 } as never;
-const project = (size = Size.S) =>
+const project = (size = Size.S, overlayEnabled = true) =>
   ({
     _id: PROJECT_ID,
     size,
     teamMemberIds: ['dev'],
     organizationId: 'org',
+    overlayEnabled,
   }) as never;
 
 const DB = {
@@ -507,6 +508,29 @@ test('the quota of the namespace is the project size plus the git pod and the ag
   });
   // Without it the chart renders no preview route to the git pod.
   assert.equal(values.container.env.DEVVER_PREVIEW_DOMAIN, undefined);
+});
+
+test('turning the overlay off rewrites the code services only', async () => {
+  const { service, git, published } = setup();
+  await service.put(project(), 'db', DB, dev);
+  await service.put(project(), 'web', { size: Size.L }, dev);
+  const widget = () =>
+    (load(git.get('agent-web')!) as any).env.DEVVER_WIDGET_URL;
+  const db = git.get('db');
+  assert.ok(widget());
+
+  published.length = 0;
+  await service.republishCode(project(Size.S, false));
+  assert.equal(widget(), undefined);
+  assert.equal(
+    (load(git.get('agent-web')!) as any).resources.limits.memory,
+    '2176Mi',
+  );
+  assert.equal(git.get('db'), db);
+  assert.deepEqual(published, [['agent-web', { secretsChanged: false }]]);
+
+  await service.republishCode(project());
+  assert.ok(widget());
 });
 
 test('logs of an image service, for who may deploy', async () => {

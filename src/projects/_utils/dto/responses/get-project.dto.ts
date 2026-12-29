@@ -28,6 +28,9 @@ export class GetProjectDto {
   @ApiProperty({ type: () => GetUserLightDto, isArray: true })
   teamMembers: GetUserLightDto[];
 
+  @ApiProperty({ example: true })
+  overlayEnabled: boolean;
+
   @ApiProperty({ type: () => OverlayAccessControlResponseDto })
   overlayAccessControl: OverlayAccessControlResponseDto;
 

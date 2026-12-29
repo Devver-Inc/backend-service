@@ -89,7 +89,7 @@ export const manifestName = ({
 
 /** Every deployment and branch of the service: `<id or branch>--<service>--<project>`. */
 export const agentValuesYaml = (
-  project: { id: string; organizationId: string },
+  project: { id: string; organizationId: string; overlayEnabled: boolean },
   service: ServiceSpec,
   config: { previewDomain: string; backendUrl: string },
 ): string =>
@@ -111,8 +111,10 @@ export const agentValuesYaml = (
       DEVVER_ORGANIZATION_ID: project.organizationId,
       DEVVER_SERVICE_NAME: service.name,
       DEVVER_PREVIEW_DOMAIN: config.previewDomain,
-      DEVVER_WIDGET_URL:
-        'https://cdn.jsdelivr.net/gh/Devver-Inc/overlay@dev/public/devver-overlay.iife.js', // TODO: change to main when ready
+      ...(project.overlayEnabled && {
+        DEVVER_WIDGET_URL:
+          'https://cdn.jsdelivr.net/gh/Devver-Inc/overlay@dev/public/devver-overlay.iife.js', // TODO: change to main when ready
+      }),
       DEVVER_BACKEND_URL: config.backendUrl,
     },
     // DEVVER_SECRET, the same as the git pod's.

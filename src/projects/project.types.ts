@@ -52,12 +52,14 @@ export interface CreateProjectData {
   description?: string;
   size?: Size;
   teamMemberIds?: string[];
+  overlayEnabled?: boolean;
   overlayAccessControl: OverlayAccessControl;
 }
 
 export interface UpdateProjectData {
   description?: string;
   size?: Size;
+  overlayEnabled?: boolean;
   overlayAccessControl?: Partial<OverlayAccessControl>;
 }
 
@@ -73,6 +75,7 @@ export interface ProjectDomainProps {
   createdBy: string;
   size: Size;
   teamMemberIds: string[];
+  overlayEnabled: boolean;
   overlayAccessControl: OverlayAccessControl;
   deploymentConfig?: DeploymentConfig;
 }
