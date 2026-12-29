@@ -64,6 +64,12 @@ export class ServiceVolumeDto {
   size: string;
 }
 
+export class ImagePortsQueryDto {
+  @ApiProperty({ example: 'postgres:17-alpine' })
+  @Matches(IMAGE_PATTERN, { message: 'INVALID_IMAGE' })
+  image: string;
+}
+
 export class PutServiceDto {
   @ApiPropertyOptional({
     example: 'postgres:17-alpine',

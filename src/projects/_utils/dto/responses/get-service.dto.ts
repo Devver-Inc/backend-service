@@ -100,3 +100,8 @@ export class ProjectServicesDto {
   @ApiProperty({ type: () => GetServiceDto, isArray: true })
   services: GetServiceDto[];
 }
+
+export class GetImagePortsDto {
+  @ApiProperty({ type: Number, isArray: true, example: [9000, 9001] })
+  ports: number[];
+}

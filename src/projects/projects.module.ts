@@ -10,6 +10,7 @@ import { Project, ProjectSchema } from './project.schema';
 import { Comment, CommentSchema } from 'src/comments/comments.schema';
 import { UsageHour, UsageHourSchema } from 'src/dashboard/usage-hour.schema';
 import { Service, ServiceSchema } from './service.schema';
+import { ImagePortsService } from './image-ports.service';
 import { ServicesController } from './services.controller';
 import { ServicesRepository } from './services.repository';
 import { ServicesService } from './services.service';
@@ -42,6 +43,7 @@ import { TunnelService } from './tunnel.service';
     ProjectsExceptions,
     ProjectValuesYamlGenerator,
     ServicesService,
+    ImagePortsService,
     ServicesRepository,
     SecretsService,
     TunnelService,
