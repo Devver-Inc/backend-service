@@ -189,6 +189,22 @@ export class ServicesService {
     }
   };
 
+  /** A setting of the project changed the manifest of its code services. */
+  republishCode = async (project: ProjectDocument): Promise<void> => {
+    const services = await this.repository.findByProject(
+      project._id.toString(),
+    );
+    for (const service of services) {
+      if (service.image) continue;
+      await this.save(
+        project,
+        codeSpec(service.name, service.size),
+        services.filter((other) => other !== service),
+        service,
+      );
+    }
+  };
+
   private async save(
     project: ProjectDocument,
     spec: ServiceSpec,
@@ -403,7 +419,11 @@ export class ServicesService {
               this.previewDomain,
             )
           : agentValuesYaml(
-              { id: projectId, organizationId: project.organizationId },
+              {
+                id: projectId,
+                organizationId: project.organizationId,
+                overlayEnabled: project.overlayEnabled,
+              },
               spec,
               {
                 previewDomain: this.previewDomain,

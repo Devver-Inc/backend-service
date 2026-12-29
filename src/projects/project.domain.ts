@@ -18,6 +18,7 @@ export class ProjectDomain {
   readonly createdBy: string;
   readonly size: Size;
   readonly teamMemberIds: string[];
+  readonly overlayEnabled: boolean;
   readonly overlayAccessControl: OverlayAccessControl;
   readonly deploymentConfig?: DeploymentConfig;
 
@@ -28,6 +29,7 @@ export class ProjectDomain {
     this.createdBy = props.createdBy;
     this.size = props.size;
     this.teamMemberIds = props.teamMemberIds;
+    this.overlayEnabled = props.overlayEnabled;
     this.overlayAccessControl = props.overlayAccessControl;
     this.deploymentConfig = props.deploymentConfig;
   }
@@ -48,6 +50,7 @@ export class ProjectDomain {
       createdBy: userId,
       size: dto.size ?? Size.S,
       teamMemberIds: dto.teamMemberIds ?? [],
+      overlayEnabled: dto.overlayEnabled ?? true,
       overlayAccessControl: dto.overlayAccessControl,
       deploymentConfig,
     });
@@ -126,6 +129,7 @@ export class ProjectDomain {
       ...this,
       description: dto.description ?? this.description,
       size: dto.size ?? this.size,
+      overlayEnabled: dto.overlayEnabled ?? this.overlayEnabled,
       overlayAccessControl: dto.overlayAccessControl
         ? { ...this.overlayAccessControl, ...dto.overlayAccessControl }
         : this.overlayAccessControl,

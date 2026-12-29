@@ -148,7 +148,11 @@ export class ProjectsService {
   ): Promise<GetProjectDto> {
     const project = await this.getProjectWithAccessCheck(projectId, user);
     if (dto.size) await this.services.assertProjectFits(projectId, dto.size);
+    const { overlayEnabled } = project;
     const updated = await this.updateAndSave(project, (d) => d.update(dto));
+    if (updated.overlayEnabled !== overlayEnabled) {
+      await this.services.republishCode(updated);
+    }
 
     const { published, secretsChanged } = await this.publishProjectManifest(
       updated,

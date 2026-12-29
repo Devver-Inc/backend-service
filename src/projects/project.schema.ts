@@ -58,6 +58,9 @@ export class Project {
   @Prop({ type: [String], default: [] })
   secretNames: string[];
 
+  @Prop({ type: Boolean, default: true })
+  overlayEnabled: boolean;
+
   @Prop({ type: OverlayAccessControlSchema, required: true })
   overlayAccessControl: OverlayAccessControl;
 
