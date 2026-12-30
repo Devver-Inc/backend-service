@@ -74,7 +74,7 @@ export class ProjectsService {
       organization,
     );
     if (published) {
-      this.argoCdSync.projectPublished(projectId, {
+      await this.argoCdSync.projectPublished(projectId, {
         created: true,
         secretsChanged: false,
       });
@@ -159,7 +159,7 @@ export class ProjectsService {
       user.currentOrganization,
     );
     if (published) {
-      this.argoCdSync.projectPublished(projectId, {
+      await this.argoCdSync.projectPublished(projectId, {
         created: false,
         secretsChanged,
       });
@@ -194,6 +194,7 @@ export class ProjectsService {
     }
     await this.vault.delete(vaultPaths.registries(projectId));
     await this.vault.delete(vaultPaths.agent(projectId));
+    await this.argoCdSync.projectDeleted(projectId);
     await this.projectsRepository.deleteById(projectId);
     this.logger.log(`Project ${projectId} deleted`);
   }
