@@ -2,6 +2,8 @@ import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ProjectsModule } from 'src/projects/projects.module';
 import { UsersModule } from 'src/users/users.module';
+import { CommentsTokenController } from './comments-token.controller';
+import { CommentsTokenService } from './comments-token.service';
 import { CommentsController } from './comments.controller';
 import { CommentsMapper } from './comments.mapper';
 import { CommentsRepository } from './comments.repository';
@@ -20,9 +22,10 @@ import { CommentsService } from './comments.service';
     forwardRef(() => ProjectsModule),
     UsersModule,
   ],
-  controllers: [CommentsController],
+  controllers: [CommentsController, CommentsTokenController],
   providers: [
     CommentsService,
+    CommentsTokenService,
     CommentsMapper,
     CommentsRepository,
     CommentsExceptions,

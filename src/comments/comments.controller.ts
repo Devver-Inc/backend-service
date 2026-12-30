@@ -24,12 +24,14 @@ import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-org
 import { CommentsPaginatedQueryDto } from './_utils/dto/query/comments-paginated-query.dto';
 import { CreateCommentDto } from './_utils/dto/requests/create-comment.dto';
 import { GetCommentDto } from './_utils/dto/responses/get-comment.dto';
+import { CommentsTokenGuard } from './_utils/guards/comments-token.guard';
 import { CommentsService } from './comments.service';
 
 @ApiBearerAuth()
 @ApiTags('Comments')
 // Public: the overlay on preview hosts reads and posts comments, logged in or not.
 @Public()
+@UseGuards(CommentsTokenGuard)
 @Controller('projects/:projectId/comments')
 export class CommentsController {
   constructor(private readonly commentsService: CommentsService) {}
