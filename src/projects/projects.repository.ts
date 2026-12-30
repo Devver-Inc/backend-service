@@ -7,6 +7,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, QueryFilter, Types } from 'mongoose';
 import { Comment } from 'src/comments/comments.schema';
 import { escapeRegex } from 'src/_utils/functions/escape-regex.function';
+import { toMongoPage } from 'src/_utils/pagination/pagination.mapper';
 import { ProjectsPaginatedQueryDto } from './_utils/dto/query/projects-paginated-query.dto';
 import { ProjectDomain } from './project.domain';
 import { Project, ProjectDocument } from './project.schema';
@@ -97,14 +98,14 @@ export class ProjectsRepository {
       filter.name = { $regex: escapeRegex(query.search), $options: 'i' };
     }
 
-    const sortDirection = query.sortDirection === 'ASC' ? 1 : -1;
+    const { sort, skip, limit } = toMongoPage(query);
 
     const [projects, totalCount] = await Promise.all([
       this.projectModel
         .find(filter)
-        .sort({ [query.sortBy]: sortDirection })
-        .skip(query.skip)
-        .limit(query.limit || 10)
+        .sort(sort)
+        .skip(skip)
+        .limit(limit || 10)
         .lean()
         .exec(),
       this.projectModel.countDocuments(filter).exec(),
@@ -127,14 +128,14 @@ export class ProjectsRepository {
       filter.name = { $regex: escapeRegex(query.search), $options: 'i' };
     }
 
-    const sortDirection = query.sortDirection === 'ASC' ? 1 : -1;
+    const { sort, skip, limit } = toMongoPage(query);
 
     const [projects, totalCount] = await Promise.all([
       this.projectModel
         .find(filter)
-        .sort({ [query.sortBy]: sortDirection })
-        .skip(query.skip)
-        .limit(query.limit || 10)
+        .sort(sort)
+        .skip(skip)
+        .limit(limit || 10)
         .lean()
         .exec(),
       this.projectModel.countDocuments(filter).exec(),

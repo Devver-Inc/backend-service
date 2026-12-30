@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, QueryFilter, Types } from 'mongoose';
 import { escapeRegex } from 'src/_utils/functions/escape-regex.function';
+import { toMongoPage } from 'src/_utils/pagination/pagination.mapper';
 import { CommentsPaginatedQueryDto } from './_utils/dto/query/comments-paginated-query.dto';
 import { CommentDomain } from './comment.domain';
 import { Comment, CommentDocument } from './comments.schema';
@@ -31,7 +32,7 @@ export class CommentsRepository {
     query: CommentsPaginatedQueryDto,
     projectId: string,
   ): Promise<{ comments: CommentLean[]; totalCount: number }> => {
-    const { toMongoDbSort, skip, limit } = query;
+    const { sort, skip, limit } = toMongoPage(query);
 
     const filter: QueryFilter<Comment> = {
       organizationId,
@@ -46,7 +47,7 @@ export class CommentsRepository {
     const [comments, totalCount] = await Promise.all([
       this.commentsModel
         .find(filter)
-        .sort(toMongoDbSort.$sort)
+        .sort(sort)
         .skip(skip)
         .limit(limit)
         .lean()
