@@ -8,6 +8,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ProjectIdPipe } from 'src/_utils/pipes/project-id.pipe';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -45,7 +46,7 @@ export class CommentsController {
   async getComments(
     @OptionalConnectedUserWithOrgs() user: LogtoUserWithOrganizations | null,
     @Query() query: CommentsPaginatedQueryDto,
-    @Param('projectId') projectId: string,
+    @Param('projectId', ProjectIdPipe) projectId: string,
   ): Promise<PaginationDto<GetCommentDto[]>> {
     return this.commentsService.getComments(user, query, projectId);
   }
@@ -64,7 +65,7 @@ export class CommentsController {
   @ApiParam({ name: 'projectId', description: 'ID of the project' })
   async createComment(
     @OptionalConnectedUserWithOrgs() user: LogtoUserWithOrganizations | null,
-    @Param('projectId') projectId: string,
+    @Param('projectId', ProjectIdPipe) projectId: string,
     @Body() dto: CreateCommentDto,
   ): Promise<GetCommentDto> {
     return this.commentsService.createComment(user, dto, projectId);
