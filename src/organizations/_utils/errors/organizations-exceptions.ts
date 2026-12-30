@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
@@ -30,6 +32,11 @@ export class OrganizationsExceptions {
   );
   INVITATION_NOT_FOR_CURRENT_USER = new ForbiddenException(
     'INVITATION_NOT_FOR_CURRENT_USER',
+  );
+  TOO_MANY_ORGANIZATIONS = new ForbiddenException('TOO_MANY_ORGANIZATIONS');
+  TOO_MANY_INVITATIONS = new HttpException(
+    'TOO_MANY_INVITATIONS',
+    HttpStatus.TOO_MANY_REQUESTS,
   );
   ADMIN_ORGANIZATION_ROLE_NOT_FOUND = () =>
     new InternalServerErrorException(

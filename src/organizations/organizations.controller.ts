@@ -11,6 +11,7 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
   UploadedFile,
 } from '@nestjs/common';
 import {
@@ -21,6 +22,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { RateLimitGuard } from 'src/_utils/guards/rate-limit.guard';
 import {
   ImagePipe,
   ImageUpload,
@@ -240,6 +242,7 @@ export class OrganizationsController {
 
   @Protect({ roles: [UserRoleEnum.ADMIN] })
   @Post('invitations')
+  @UseGuards(RateLimitGuard)
   @ApiOperation({
     summary: 'Create a new organization invitation',
     description: 'Invite a user to join an organization by email',
@@ -249,6 +252,10 @@ export class OrganizationsController {
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
     description: 'USER_MUST_HAVE_VERIFIED_EMAIL_FOR_INVITATIONS',
+  })
+  @ApiResponse({
+    status: HttpStatus.TOO_MANY_REQUESTS,
+    description: 'TOO_MANY_INVITATIONS | TOO_MANY_REQUESTS',
   })
   async createInvitation(
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,

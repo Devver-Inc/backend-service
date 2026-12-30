@@ -79,7 +79,7 @@ export class ProjectDomain {
       case OverlayCommentPermission.TEAM_ONLY:
         return isAdmin || isTeamMember;
       case OverlayCommentPermission.EMAIL_REQUIRED:
-        return true;
+        return isAdmin || isTeamMember || this.overlayEnabled;
       default:
         return false;
     }
@@ -99,7 +99,7 @@ export class ProjectDomain {
 
       case OverlayCommentPermission.EMAIL_REQUIRED:
         if (isAdmin || isTeamMember) return { allowed: true };
-        if (!providedEmail) return { allowed: false };
+        if (!this.overlayEnabled || !providedEmail) return { allowed: false };
         return { allowed: true, emailToPersist: providedEmail };
 
       default:

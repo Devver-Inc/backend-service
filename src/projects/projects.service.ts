@@ -35,6 +35,8 @@ import { ProjectLean, ProjectsRepository } from './projects.repository';
 import { ProjectValuesYamlGenerator } from './infrastructure/project-values-yaml.generator';
 import { ServicesService } from './services.service';
 
+const MAX_PROJECTS_PER_ORGANIZATION = 20;
+
 @Injectable()
 export class ProjectsService {
   private readonly logger = new Logger(ProjectsService.name);
@@ -69,6 +71,14 @@ export class ProjectsService {
       ProjectDomain.create(dto, organization.id, user.id),
     );
     const projectId = project._id.toString();
+    // Counted once created, so that parallel requests cannot pass together.
+    const count = await this.projectsRepository.countByOrganization(
+      organization.id,
+    );
+    if (count > MAX_PROJECTS_PER_ORGANIZATION) {
+      await this.projectsRepository.deleteById(projectId);
+      throw this.exceptions.TOO_MANY_PROJECTS;
+    }
     const { published } = await this.publishProjectManifest(
       project,
       organization,

@@ -109,6 +109,12 @@ export class TunnelService implements OnApplicationBootstrap {
     if ((this.openByUser.get(userId) ?? 0) >= MAX_PER_USER) {
       return refuse(client, 429);
     }
+    if (client.destroyed) return;
+    // Taken before connecting, so that parallel requests cannot pass together.
+    this.openByUser.set(userId, (this.openByUser.get(userId) ?? 0) + 1);
+    client.once('close', () =>
+      this.openByUser.set(userId, (this.openByUser.get(userId) ?? 1) - 1),
+    );
 
     const { host, port } = this.target(projectId, service, servicePort);
     const upstream = await reach(host, port).catch(() => undefined);
@@ -125,7 +131,6 @@ export class TunnelService implements OnApplicationBootstrap {
     userId: string,
     label: string,
   ): void {
-    this.openByUser.set(userId, (this.openByUser.get(userId) ?? 0) + 1);
     this.logger.log(`tunnel opened by ${userId} to ${label}`);
     const stream = createWebSocketStream(ws);
     const ping = setInterval(() => ws.ping(), PING_MS);
@@ -138,7 +143,6 @@ export class TunnelService implements OnApplicationBootstrap {
       clearInterval(ping);
       stream.destroy();
       upstream.destroy();
-      this.openByUser.set(userId, (this.openByUser.get(userId) ?? 1) - 1);
       this.logger.log(`tunnel closed by ${userId} to ${label}`);
     };
     stream.on('error', close).on('close', close);
