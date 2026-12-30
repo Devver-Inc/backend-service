@@ -6,6 +6,7 @@ import {
   MessageEvent,
   Param,
 } from '@nestjs/common';
+import { ProjectIdPipe } from 'src/_utils/pipes/project-id.pipe';
 import { Observable } from 'rxjs';
 import {
   ApiExtraModels,
@@ -39,7 +40,7 @@ export class ArgocdController {
   })
   @ApiParam({ name: 'projectId', type: String })
   async getArgoCdStatus(
-    @Param('projectId') projectId: string,
+    @Param('projectId', ProjectIdPipe) projectId: string,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
   ): Promise<ArgoDeploymentStatusEvent> {
     return this.argoCdSseService.getStatusByProject(projectId, user);
@@ -69,7 +70,7 @@ export class ArgocdController {
   })
   @ApiParam({ name: 'projectId', type: String })
   async watchArgoCdStatus(
-    @Param('projectId') projectId: string,
+    @Param('projectId', ProjectIdPipe) projectId: string,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
   ): Promise<Observable<MessageEvent>> {
     return this.argoCdSseService.watchStatusByProject(projectId, user);

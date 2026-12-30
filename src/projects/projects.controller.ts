@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ProjectIdPipe } from 'src/_utils/pipes/project-id.pipe';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ApiResponseDecorator } from 'src/_utils/decorators/api-response.decorator';
 import { Protect } from 'src/_utils/decorators/protect.decorator';
@@ -87,7 +88,7 @@ export class ProjectsController {
     description: 'PROJECT_NOT_FOUND',
   })
   async getProjectById(
-    @Param('projectId') projectId: string,
+    @Param('projectId', ProjectIdPipe) projectId: string,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
   ): Promise<GetProjectDto> {
     return this.projectsService.getProjectById(projectId, user);
@@ -108,7 +109,7 @@ export class ProjectsController {
     description: 'QUOTA_EXCEEDED: the services do not fit in the new size',
   })
   async updateProject(
-    @Param('projectId') projectId: string,
+    @Param('projectId', ProjectIdPipe) projectId: string,
     @Body() updateProjectDto: UpdateProjectDto,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
   ): Promise<GetProjectDto> {
@@ -131,7 +132,7 @@ export class ProjectsController {
     description: 'PROJECT_NOT_FOUND',
   })
   async deleteProject(
-    @Param('projectId') projectId: string,
+    @Param('projectId', ProjectIdPipe) projectId: string,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
   ): Promise<void> {
     return this.projectsService.deleteProject(projectId, user);
@@ -152,7 +153,7 @@ export class ProjectsController {
     description: 'PROJECT_NOT_FOUND',
   })
   async addTeamMembers(
-    @Param('projectId') projectId: string,
+    @Param('projectId', ProjectIdPipe) projectId: string,
     @Body() addTeamMembersDto: AddTeamMembersDto,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
   ): Promise<GetProjectDto> {
@@ -179,7 +180,7 @@ export class ProjectsController {
     description: 'PROJECT_NOT_FOUND',
   })
   async removeTeamMember(
-    @Param('projectId') projectId: string,
+    @Param('projectId', ProjectIdPipe) projectId: string,
     @Param('userId') userId: string,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
   ): Promise<GetProjectDto> {
