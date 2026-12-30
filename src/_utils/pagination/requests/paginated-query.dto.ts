@@ -1,13 +1,13 @@
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEnum, IsNumber, IsString, Min } from 'class-validator';
 import { Optional } from 'class-validator-extended';
-import { PipelineStage } from 'mongoose';
 
 export enum SortDirection {
   ASC = 'ASC',
   DESC = 'DESC',
 }
 
+// No getter here: a query parameter with its name would be assigned to it and answer 500.
 export class PaginatedQueryDto {
   @IsNumber()
   @Min(1)
@@ -27,24 +27,4 @@ export class PaginatedQueryDto {
   @IsBoolean()
   @Transform(({ obj, key }) => obj[key] === 'true')
   disablePagination: boolean = false;
-
-  get skip(): number {
-    return this.disablePagination ? 0 : (this.page - 1) * this.pageSize;
-  }
-
-  get limit() {
-    return this.disablePagination ? 0 : this.pageSize;
-  }
-
-  private get toMongoDbSortDirection() {
-    return this.sortDirection === SortDirection.ASC ? 1 : -1;
-  }
-
-  get toMongoDbSort(): PipelineStage.Sort {
-    return {
-      $sort: this.sortBy
-        ? { [this.sortBy]: this.toMongoDbSortDirection }
-        : { _id: this.toMongoDbSortDirection },
-    };
-  }
 }
