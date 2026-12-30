@@ -12,16 +12,23 @@ import {
   Put,
   Query,
   UseGuards,
+  UploadedFile,
 } from '@nestjs/common';
 import {
+  ApiBody,
   ApiConsumes,
   ApiOperation,
   ApiParam,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { FormDataRequest } from 'nestjs-form-data';
 import { RateLimitGuard } from 'src/_utils/guards/rate-limit.guard';
+import {
+  ImagePipe,
+  ImageUpload,
+  RequiredImagePipe,
+  UploadedImage,
+} from 'src/storage/image-upload';
 import { PaginationDto } from 'src/_utils/pagination/responses/pagination.dto';
 import {
   ConnectedUser,
@@ -58,16 +65,29 @@ export class OrganizationsController {
 
   @Protect({ skipOrganizationCheck: true })
   @Post()
-  @FormDataRequest()
+  @ImageUpload('logoFile')
   @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['name'],
+      properties: {
+        name: { type: 'string' },
+        description: { type: 'string' },
+        logoFile: { type: 'string', format: 'binary' },
+      },
+    },
+  })
   @ApiOperation({ summary: 'Create a new Organization' })
   @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'UNAUTHORIZED' })
   async createOrganization(
     @Body() createOrganizationDto: CreateOrganizationDto,
+    @UploadedFile(ImagePipe) logoFile: UploadedImage | undefined,
     @ConnectedUser() user: LogtoUser,
   ): Promise<GetOrganizationLightDto> {
     return this.organizationsService.createOrganization(
       createOrganizationDto,
+      logoFile,
       user,
     );
   }
@@ -142,16 +162,16 @@ export class OrganizationsController {
 
   @Protect({ roles: [UserRoleEnum.ADMIN] })
   @Post('logo')
-  @FormDataRequest()
-  @ApiConsumes('multipart/form-data')
+  @ImageUpload('logoFile')
+  @ApiBody({ type: UpdateOrganizationLogoDto })
   @ApiOperation({ summary: 'Upload current organization logo' })
   @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'UNAUTHORIZED' })
   @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'FORBIDDEN' })
   async uploadOrganizationLogo(
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
-    @Body() dto: UpdateOrganizationLogoDto,
+    @UploadedFile(RequiredImagePipe) logoFile: UploadedImage,
   ): Promise<GetOrganizationLightDto> {
-    return this.organizationsService.uploadOrganizationLogo(user, dto);
+    return this.organizationsService.uploadOrganizationLogo(user, logoFile);
   }
 
   @Protect({ roles: [UserRoleEnum.ADMIN] })

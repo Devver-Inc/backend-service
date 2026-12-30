@@ -7,3 +7,6 @@ export const BRANCH_PATTERN = /^(?!-)[A-Za-z0-9._/-]{1,200}$/;
 // Rejects terminal escapes and C0/C1 controls, and surrounding spaces.
 export const DISPLAY_NAME_PATTERN =
   /^(?!\s)(?![\s\S]*\s$)[^\u0000-\u001F\u007F-\u009F]{1,80}$/;
+
+// Canonical ObjectId hex: lowercase only, so one id maps to exactly one namespace.
+export const PROJECT_ID_PATTERN = /^[a-f0-9]{24}$/;

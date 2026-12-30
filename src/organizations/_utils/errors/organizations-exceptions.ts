@@ -18,6 +18,9 @@ export class OrganizationsExceptions {
   USER_MUST_HAVE_EMAIL_FOR_INVITATIONS = new BadRequestException(
     'USER_MUST_HAVE_VERIFIED_EMAIL_FOR_INVITATIONS',
   );
+  NOT_ORGANIZATION_OWNER = new ForbiddenException(
+    'ONLY_THE_OWNER_CAN_TRANSFER_OWNERSHIP',
+  );
   CANNOT_TRANSFER_TO_YOURSELF = new BadRequestException(
     'CANNOT_TRANSFER_OWNERSHIP_TO_YOURSELF',
   );

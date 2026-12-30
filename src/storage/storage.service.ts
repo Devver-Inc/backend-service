@@ -5,9 +5,9 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { MemoryStoredFile } from 'nestjs-form-data';
 import { EnvironmentVariables } from 'src/_utils/config/env.config';
 import { STORAGE_CLIENT_TOKEN } from 'src/_utils/constants';
+import { UploadedImage } from './image-upload';
 
 @Injectable()
 export class StorageService {
@@ -20,7 +20,7 @@ export class StorageService {
     this.bucket = configService.get('STORAGE').STORAGE_BUCKET;
   }
 
-  async uploadFile(file: MemoryStoredFile, key: string): Promise<void> {
+  async uploadFile(file: UploadedImage, key: string): Promise<void> {
     await this.client.send(
       new PutObjectCommand({
         Bucket: this.bucket,
