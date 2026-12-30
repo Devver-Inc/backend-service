@@ -135,7 +135,12 @@ test('the registry of an image, and which names are accepted', () => {
     !validateSync(
       plainToInstance(RegistryParamsDto, { projectId: ID, host: value }),
     ).length;
-  for (const ok of ['ghcr.io', 'docker.io', 'registry.me.com:5000'])
+  for (const ok of [
+    'ghcr.io',
+    'docker.io',
+    'registry.me.com:5000',
+    'a--b.me.com',
+  ])
     assert.ok(valid(ok), ok);
   for (const ko of ['ghcr', 'https://ghcr.io', 'ghcr.io/me', '__proto__', ''])
     assert.ok(!valid(ko), ko);
