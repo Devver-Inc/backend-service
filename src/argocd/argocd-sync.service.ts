@@ -58,6 +58,19 @@ export class ArgoCdSyncService {
     );
   }
 
+  /** Only the pull Secret: the kubelet reads it at each pull, a running pod needs no restart. */
+  registryLoginChanged(projectId: string, service: string): void {
+    const namespace = projectNamespace(projectId);
+    const app = `${namespace}-${service}`;
+    void this.syncWhenReady(app)
+      .then(() => this.refreshSecret(app, namespace, `${service}-registry`))
+      .catch((error) =>
+        this.logger.error(
+          `Refresh of the registry login of ${service} in project ${projectId} failed: ${describe(error)}`,
+        ),
+      );
+  }
+
   async applyService(
     projectId: string,
     service: string,
@@ -94,11 +107,10 @@ export class ArgoCdSyncService {
     }
   }
 
-  private async reloadSecrets(
+  private async refreshSecret(
     app: string,
     namespace: string,
     secret: string,
-    owns: (owner: string) => boolean,
   ): Promise<void> {
     const externalSecret: ArgoResourceRef = {
       namespace,
@@ -119,6 +131,15 @@ export class ArgoCdSyncService {
       if (refreshed >= Math.floor(asked / 1000) * 1000) break;
       await this.sleep(1000);
     }
+  }
+
+  private async reloadSecrets(
+    app: string,
+    namespace: string,
+    secret: string,
+    owns: (owner: string) => boolean,
+  ): Promise<void> {
+    await this.refreshSecret(app, namespace, secret);
     // Not the Deployment restart action: the ApplicationSet's selfHeal reverts
     // its restartedAt annotation at once. A deleted pod is recreated by its
     // owner and reads the new Secret, without drifting from git.

@@ -28,6 +28,7 @@ const project = (size = Size.S, overlayEnabled = true) =>
     teamMemberIds: ['dev'],
     organizationId: 'org',
     overlayEnabled,
+    registries: [],
   }) as never;
 
 const DB = {

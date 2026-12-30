@@ -27,6 +27,7 @@ import {
   ProjectServicesDto,
 } from './_utils/dto/responses/get-service.dto';
 import { ImagePortsService } from './image-ports.service';
+import { RegistriesService } from './registries.service';
 import { ServicesService } from './services.service';
 import { ProjectsService } from './projects.service';
 
@@ -41,6 +42,7 @@ export class ServicesController {
     private readonly projectsService: ProjectsService,
     private readonly servicesService: ServicesService,
     private readonly imagePortsService: ImagePortsService,
+    private readonly registriesService: RegistriesService,
   ) {}
 
   @Protect()
@@ -61,9 +63,9 @@ export class ServicesController {
   @Protect({ roles: [UserRoleEnum.ADMIN, UserRoleEnum.DEVELOPER] })
   @Get('image-ports')
   @ApiOperation({
-    summary: 'The ports a public image declares, to prefill `ports`',
+    summary: 'The ports an image declares, to prefill `ports`',
     description:
-      'Docker Hub, ghcr.io, quay.io, registry.gitlab.com and mcr.microsoft.com. Empty when the image declares none: the user gives them.',
+      "Docker Hub, ghcr.io, quay.io, registry.gitlab.com and mcr.microsoft.com. A private image is read with the project's login. Empty when the image declares none: the user gives them.",
   })
   @ApiResponse({ status: HttpStatus.OK, type: GetImagePortsDto })
   @ApiResponse({
@@ -80,8 +82,13 @@ export class ServicesController {
     @Query() { image }: ImagePortsQueryDto,
     @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
   ): Promise<GetImagePortsDto> {
-    await this.projectsService.assertProjectAccess(projectId, user);
-    return { ports: await this.imagePortsService.read(image) };
+    const project = await this.projectsService.assertCanPush(projectId, user);
+    return {
+      ports: await this.imagePortsService.read(
+        image,
+        await this.registriesService.authFor(project, image),
+      ),
+    };
   }
 
   @Protect({ roles: [UserRoleEnum.ADMIN, UserRoleEnum.DEVELOPER] })

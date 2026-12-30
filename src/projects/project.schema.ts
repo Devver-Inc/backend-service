@@ -3,6 +3,7 @@ import { HydratedDocument } from 'mongoose';
 import {
   ManifestStatus,
   OverlayCommentPermission,
+  RegistryLogin,
   Size,
 } from './project.types';
 
@@ -57,6 +58,9 @@ export class Project {
   /** Names only: each value lives in Vault, under vaultPaths.secret(projectId, name). */
   @Prop({ type: [String], default: [] })
   secretNames: string[];
+
+  @Prop({ type: [Object], default: [] })
+  registries: RegistryLogin[];
 
   @Prop({ type: Boolean, default: true })
   overlayEnabled: boolean;

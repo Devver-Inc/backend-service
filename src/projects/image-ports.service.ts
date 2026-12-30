@@ -4,7 +4,10 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { splitImage } from './infrastructure/service-values-yaml';
+import {
+  DOCKER_HUB,
+  parseImage,
+} from './_utils/functions/image-reference.function';
 
 type Registry = { api: string; token?: string; service?: string };
 type Manifest = {
@@ -18,7 +21,6 @@ type ImageConfig = {
   config?: { ExposedPorts?: Record<string, unknown> };
 };
 
-const DOCKER_HUB = 'docker.io';
 // A fixed list: an address chosen by the user could be one of our internal network.
 const REGISTRIES = new Map<string, Registry>([
   [
@@ -67,10 +69,11 @@ const MAX_CONFIG_BYTES = 1024 * 1024;
 @Injectable()
 export class ImagePortsService {
   /** The TCP ports the image declares (EXPOSE), lowest first; empty when it declares none. */
-  read = async (image: string): Promise<number[]> => {
-    const { registry, repository, tag } = parseImage(image);
+  read = async (image: string, basicAuth?: string): Promise<number[]> => {
+    const { host, repository, tag } = parseImage(image);
+    const registry = findRegistry(host);
     const signal = AbortSignal.timeout(TIMEOUT_MS);
-    const headers = await authorize(registry, repository, signal);
+    const headers = await authorize(registry, repository, signal, basicAuth);
     const get = <T>(path: string): Promise<T> =>
       getJson<T>(`${registry.api}/v2/${repository}/${path}`, headers, signal);
 
@@ -94,13 +97,7 @@ export class ImagePortsService {
   };
 }
 
-/** `postgres:17` is `library/postgres` on Docker Hub; a first part with a dot or a port is a registry. */
-const parseImage = (image: string) => {
-  const { repository: path, tag } = splitImage(image);
-  const [first, ...rest] = path.split('/');
-  const named = rest.length > 0 && /[.:]|^localhost$/.test(first);
-  const host = named ? first : DOCKER_HUB;
-  const name = named ? rest.join('/') : path;
+const findRegistry = (host: string): Registry => {
   const registry = REGISTRIES.get(host);
   if (!registry) {
     throw new BadRequestException({
@@ -108,18 +105,14 @@ const parseImage = (image: string) => {
       message: `The ports of an image of ${host} cannot be read: give them yourself.`,
     });
   }
-  return {
-    registry,
-    tag,
-    repository:
-      host === DOCKER_HUB && !name.includes('/') ? `library/${name}` : name,
-  };
+  return registry;
 };
 
 const authorize = async (
   { token, service }: Registry,
   repository: string,
   signal: AbortSignal,
+  basicAuth?: string,
 ): Promise<Record<string, string>> => {
   if (!token || !service) return {};
   const query = new URLSearchParams({
@@ -128,7 +121,7 @@ const authorize = async (
   });
   const body = await getJson<{ token: string }>(
     `${token}?${query.toString()}`,
-    {},
+    basicAuth ? { Authorization: `Basic ${basicAuth}` } : {},
     signal,
   );
   return { Authorization: `Bearer ${body.token}` };
@@ -168,7 +161,8 @@ const exposedTcpPorts = (exposed: Record<string, unknown>): number[] =>
 const imageNotFound = () =>
   new NotFoundException({
     code: 'IMAGE_NOT_FOUND',
-    message: 'This image does not exist, or it is private.',
+    message:
+      'This image does not exist, or it is private and the project has no valid login for its registry.',
   });
 
 const registryUnavailable = () =>

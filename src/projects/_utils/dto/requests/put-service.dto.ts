@@ -74,7 +74,7 @@ export class PutServiceDto {
   @ApiPropertyOptional({
     example: 'postgres:17-alpine',
     description:
-      "Public image, with its tag. Without it the service runs the project's code, and only `size` is allowed",
+      "Image with its tag; a private one needs a login for its registry (`/registries`). Without it the service runs the project's code, and only `size` is allowed",
   })
   @IsOptional()
   @Matches(IMAGE_PATTERN, { message: 'INVALID_IMAGE' })

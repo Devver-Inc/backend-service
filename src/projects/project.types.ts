@@ -21,6 +21,12 @@ export interface ServiceVolume {
   size: string;
 }
 
+/** The password lives only in Vault, under vaultPaths.registries(projectId). */
+export interface RegistryLogin {
+  host: string;
+  username: string;
+}
+
 export interface ServiceSpec {
   name: string;
   /** null: the service runs the project's own code, in its agent. */
