@@ -89,6 +89,8 @@ function setup() {
     {
       servicePublished: (...args: unknown[]) =>
         void published.push(args.slice(1)),
+      envWillChange: async () => {},
+      serviceDeleted: async () => {},
     } as never,
     new EnvReferencesService(deployments, repository, vaultService, config),
     deployments,

@@ -184,7 +184,7 @@ export class ServicesService {
     const projectId = project._id.toString();
     for (const service of await this.repository.findByProject(projectId)) {
       if (service.image) continue;
-      this.argoCdSync.servicePublished(projectId, manifestName(service), {
+      await this.argoCdSync.servicePublished(projectId, manifestName(service), {
         secretsChanged: true,
       });
     }
@@ -228,7 +228,10 @@ export class ServicesService {
         services.filter(({ name }) => name !== service.name),
         service,
       );
-      this.argoCdSync.registryLoginChanged(projectId, manifestName(service));
+      await this.argoCdSync.registryLoginChanged(
+        projectId,
+        manifestName(service),
+      );
     }
   };
 
@@ -251,17 +254,23 @@ export class ServicesService {
       }));
     if (env) assertValidEnv(env);
 
-    const secretsChanged = await this.writeEnv(projectId, spec.name, env);
+    // Otherwise the manifest changes too, which alone recreates the pod.
+    const hadAndHasEnv = !!current?.envNames.length && !!spec.envNames.length;
+    const secretsChanged = await this.writeEnv(
+      projectId,
+      spec,
+      env,
+      hadAndHasEnv,
+    );
     // Recorded before the push: a service in git is always known here, so it can be deleted.
     await this.repository.put(projectId, spec, ManifestStatus.PENDING);
     const status = await this.publish(project, spec);
     const saved = await this.repository.put(projectId, spec, status);
     if (status === ManifestStatus.PUSHED) {
-      this.argoCdSync.servicePublished(projectId, manifestName(spec), {
+      await this.argoCdSync.servicePublished(projectId, manifestName(spec), {
         // A failed push left the pod on the env before that call.
         secretsChanged:
-          !!current?.envNames.length &&
-          !!spec.envNames.length &&
+          hadAndHasEnv &&
           (secretsChanged || current.manifestStatus !== ManifestStatus.PUSHED),
       });
     }
@@ -416,13 +425,17 @@ export class ServicesService {
   /** Returns whether the stored env changed. */
   private async writeEnv(
     projectId: string,
-    name: string,
-    env?: Record<string, string>,
+    spec: ServiceSpec,
+    env: Record<string, string> | undefined,
+    reload: boolean,
   ): Promise<boolean> {
     if (!env) return false;
-    const path = vaultPaths.service(projectId, name);
+    const path = vaultPaths.service(projectId, spec.name);
     const previous = (await this.vault.read(path)) ?? {};
     if (isDeepStrictEqual(previous, env)) return false;
+    if (reload) {
+      await this.argoCdSync.envWillChange(projectId, manifestName(spec));
+    }
     if (Object.keys(env).length) await this.vault.write(path, env);
     else await this.vault.delete(path);
     return true;
@@ -489,6 +502,7 @@ export class ServicesService {
       }
       await this.deployments.deleteDeployments(filter);
     }
+    await this.argoCdSync.serviceDeleted(projectId, manifestName(service));
     await this.repository.delete(projectId, name);
   }
 
