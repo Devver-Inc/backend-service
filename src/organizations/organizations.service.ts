@@ -17,7 +17,7 @@ import { UsersMapper } from 'src/users/user.mapper';
 import { CreateInvitationDto } from './_utils/dto/requests/create-invitation.dto';
 import { CreateOrganizationDto } from './_utils/dto/requests/create-organization.dto';
 import { UpdateInvitationStatusDto } from './_utils/dto/requests/update-invitation-status.dto';
-import { UpdateOrganizationLogoDto } from './_utils/dto/requests/update-organization-logo.dto';
+import { UploadedImage } from 'src/storage/image-upload';
 import { UpdateOrganizationDto } from './_utils/dto/requests/update-organization.dto';
 import { GetInvitationDto } from './_utils/dto/responses/get-invitation.dto';
 import { GetOrganizationDetailsDto } from './_utils/dto/responses/get-organization-details.dto';
@@ -50,6 +50,7 @@ export class OrganizationsService {
 
   async createOrganization(
     createOrganizationDto: CreateOrganizationDto,
+    logoFile: UploadedImage | undefined,
     user: LogtoUser,
   ): Promise<GetOrganizationLightDto> {
     const organization = await this.logtoRequests.createOrganization({
@@ -60,7 +61,6 @@ export class OrganizationsService {
       ),
     });
 
-    const logoFile = createOrganizationDto.logoFile;
     const logo = logoFile
       ? this.storageMapper.createOrganizationLogoLocation(
           organization.id,
@@ -144,12 +144,12 @@ export class OrganizationsService {
 
   async uploadOrganizationLogo(
     user: LogtoUserWithOrganizations,
-    dto: UpdateOrganizationLogoDto,
+    logoFile: UploadedImage,
   ): Promise<GetOrganizationLightDto> {
     const orgId = user.currentOrganization.id;
     const logo = this.storageMapper.createOrganizationLogoLocation(
       orgId,
-      dto.logoFile.extension,
+      logoFile.extension,
     );
     const previousLogoUrl = user.currentOrganization.customData.logoUrl;
     const previousKey = previousLogoUrl
@@ -159,7 +159,7 @@ export class OrganizationsService {
       await this.fileUploadService.uploadFilesWithCleanup(
         [
           {
-            file: dto.logoFile,
+            file: logoFile,
             key: logo.key,
           },
         ],

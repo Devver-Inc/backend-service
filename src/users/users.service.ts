@@ -6,7 +6,7 @@ import { FileUploadService } from 'src/storage/file-upload.service';
 import { StorageMapper } from 'src/storage/storage.mapper';
 import { StorageService } from 'src/storage/storage.service';
 import { UpdateAccountDto } from './_utils/dto/requests/update-account.dto';
-import { UpdateProfilePictureDto } from './_utils/dto/requests/update-profile-picture.dto';
+import { UploadedImage } from 'src/storage/image-upload';
 
 @Injectable()
 export class UsersService {
@@ -35,17 +35,17 @@ export class UsersService {
     await this.logtoRequests.updateUserProfile(user.id, dto);
   }
 
-  async uploadProfilePicture(user: LogtoUser, dto: UpdateProfilePictureDto) {
+  async uploadProfilePicture(user: LogtoUser, file: UploadedImage) {
     const picture = this.storageMapper.createUserProfilePictureLocation(
       user.id,
-      dto.profilePictureFile.extension,
+      file.extension,
     );
     const previousKey = user.avatar
       ? this.storageMapper.toObjectKeyFromPublicUrl(user.avatar)
       : null;
 
     await this.fileUploadService.uploadFilesWithCleanup(
-      [{ file: dto.profilePictureFile, key: picture.key }],
+      [{ file, key: picture.key }],
       async () => {
         await this.logtoRequests.updateUserProfilePicture(user.id, picture.url);
       },
