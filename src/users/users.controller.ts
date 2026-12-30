@@ -6,14 +6,14 @@ import {
   HttpStatus,
   Patch,
   Post,
+  UploadedFile,
 } from '@nestjs/common';
+import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
-  ApiConsumes,
-  ApiOperation,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
-import { FormDataRequest } from 'nestjs-form-data';
+  ImageUpload,
+  RequiredImagePipe,
+  UploadedImage,
+} from 'src/storage/image-upload';
 import { ConnectedUser } from 'src/logto/_utils/decorator/connected-user.decorator';
 import { LogtoUser } from 'src/logto/_utils/types/responses/responses.type';
 import { UpdateAccountDto } from './_utils/dto/requests/update-account.dto';
@@ -40,16 +40,16 @@ export class UsersController {
 
   @Protect()
   @Post('me/picture')
-  @FormDataRequest()
-  @ApiConsumes('multipart/form-data')
+  @ImageUpload('profilePictureFile')
+  @ApiBody({ type: UpdateProfilePictureDto })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Upload profile picture for current user' })
   @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'UNAUTHORIZED' })
   uploadProfilePicture(
     @ConnectedUser() user: LogtoUser,
-    @Body() dto: UpdateProfilePictureDto,
+    @UploadedFile(RequiredImagePipe) picture: UploadedImage,
   ) {
-    return this.usersService.uploadProfilePicture(user, dto);
+    return this.usersService.uploadProfilePicture(user, picture);
   }
 
   @Protect()

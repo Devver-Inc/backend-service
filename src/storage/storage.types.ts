@@ -1,6 +1,6 @@
-import { MemoryStoredFile } from 'nestjs-form-data';
+import { UploadedImage } from './image-upload';
 
 export interface FileUploadMapping {
-  file?: MemoryStoredFile;
+  file?: UploadedImage;
   key: string;
 }

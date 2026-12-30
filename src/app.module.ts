@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
-import { MemoryStoredFile, NestjsFormDataModule } from 'nestjs-form-data';
 import { EnvironmentVariables, validateEnv } from './_utils/config/env.config';
 import { GitHubModule } from './_shared/github/github.module';
 import { CommentsModule } from './comments/comments.module';
@@ -27,7 +26,6 @@ import { VaultModule } from './_shared/vault/vault.module';
       }),
     }),
     ConfigModule.forRoot({ validate: validateEnv, isGlobal: true }),
-    NestjsFormDataModule.config({ isGlobal: true, storage: MemoryStoredFile }),
     GitHubModule,
     UsersModule,
     WebhooksModule,
