@@ -97,7 +97,7 @@ export class ServicesController {
     summary:
       "Run a Docker image or the project's code as a service, or replace its definition",
     description:
-      'Without `image` it is a code service: only `size` (default `m`) is allowed, it is also created by its first deploy, and changing its size restarts it. With one, The name is also its address inside the project (`db:5432`). Env values are write-only: they go to Vault and only their names are returned; without `env`, the current one is kept. `manifestStatus: failed` means the same call must be sent again. A WebSocket on `.../services/:name/tunnel?port=<port name>` reaches a port from a developer machine.',
+      'Without `image` it is a code service: only `size` (default `m`) is allowed, it is also created by its first deploy, and changing its size restarts it. With an image, the name is also its address inside the project (`db:5432`). Env values are write-only: they go to Vault and only their names are returned; without `env`, the current one is kept. `manifestStatus: failed` means the same call must be sent again. A WebSocket on `.../services/:name/tunnel?port=<port name>` reaches a port from a developer machine.',
   })
   @ApiResponse({ status: HttpStatus.OK, type: GetServiceDto })
   @ApiResponse({
