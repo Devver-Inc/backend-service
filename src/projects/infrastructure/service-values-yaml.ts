@@ -11,7 +11,9 @@ import {
 } from '../sizes';
 
 /** `repository:tag`; the colon of a registry port (`host:5000/app:1`) is not the tag's. */
-const splitImage = (image: string): { repository: string; tag: string } => {
+export const splitImage = (
+  image: string,
+): { repository: string; tag: string } => {
   const colon = image.lastIndexOf(':');
   return { repository: image.slice(0, colon), tag: image.slice(colon + 1) };
 };

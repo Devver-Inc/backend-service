@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Param,
   Put,
+  Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Protect } from 'src/_utils/decorators/protect.decorator';
@@ -16,13 +17,16 @@ import { ConnectedUserWithOrgs } from 'src/logto/_utils/decorator/connected-user
 import { UserRoleEnum } from 'src/logto/_utils/enums/permissions.enum';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
 import {
+  ImagePortsQueryDto,
   ServiceParamsDto,
   PutServiceDto,
 } from './_utils/dto/requests/put-service.dto';
 import {
+  GetImagePortsDto,
   GetServiceDto,
   ProjectServicesDto,
 } from './_utils/dto/responses/get-service.dto';
+import { ImagePortsService } from './image-ports.service';
 import { ServicesService } from './services.service';
 import { ProjectsService } from './projects.service';
 
@@ -36,6 +40,7 @@ export class ServicesController {
   constructor(
     private readonly projectsService: ProjectsService,
     private readonly servicesService: ServicesService,
+    private readonly imagePortsService: ImagePortsService,
   ) {}
 
   @Protect()
@@ -51,6 +56,32 @@ export class ServicesController {
     return this.servicesService.list(
       await this.projectsService.assertProjectAccess(projectId, user),
     );
+  }
+
+  @Protect({ roles: [UserRoleEnum.ADMIN, UserRoleEnum.DEVELOPER] })
+  @Get('image-ports')
+  @ApiOperation({
+    summary: 'The ports a public image declares, to prefill `ports`',
+    description:
+      'Docker Hub, ghcr.io, quay.io, registry.gitlab.com and mcr.microsoft.com. Empty when the image declares none: the user gives them.',
+  })
+  @ApiResponse({ status: HttpStatus.OK, type: GetImagePortsDto })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'INVALID_IMAGE or REGISTRY_NOT_SUPPORTED',
+  })
+  @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'IMAGE_NOT_FOUND' })
+  @ApiResponse({
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    description: 'REGISTRY_UNAVAILABLE',
+  })
+  async imagePorts(
+    @Param() { projectId }: ProjectParamsDto,
+    @Query() { image }: ImagePortsQueryDto,
+    @ConnectedUserWithOrgs() user: LogtoUserWithOrganizations,
+  ): Promise<GetImagePortsDto> {
+    await this.projectsService.assertProjectAccess(projectId, user);
+    return { ports: await this.imagePortsService.read(image) };
   }
 
   @Protect({ roles: [UserRoleEnum.ADMIN, UserRoleEnum.DEVELOPER] })
