@@ -50,7 +50,7 @@ export class DeployAgentController {
   @ApiOperation({
     summary: 'devver init: get the push URL for this code',
     description:
-      'Returns the repo whose root commit matches, or creates one with a generated name.',
+      "Creates the project's git repo for this code if it does not exist yet, named after its root commit, and returns its push URL.",
   })
   initProject(
     @Param() { projectId }: ProjectParamsDto,
@@ -65,7 +65,7 @@ export class DeployAgentController {
   @ApiOperation({
     summary: 'Deploy a commit as a new deployment; streams over SSE',
     description:
-      'The service in `service.name` is created by its first deploy (size `m`). While its pod starts, usually a few minutes, the answer is 503 SERVICE_NOT_READY: send the same call again every few seconds. Every call creates a new deployment (as on the local server), unless the commit is already deployed for the service: unchanged (env and service) it is a 409 ALREADY_DEPLOYED with its { deploymentId, url }, otherwise that deployment is redeployed in place (same id and URL). With a `branch` whose URL now serves a newer deployment, the unchanged one takes the branch URL back instead of the 409 (rollback, no restart). Every process gets DEVVER_PREVIEW_ORIGIN_REGEX, matching every preview origin of the project (for CORS). Errors before the deploy starts are JSON 4xx/5xx. The stream starts with `deployment` ({ deploymentId, parentDeploymentId, secondParentDeploymentId, url, branchUrl, amended }), then `phase` events, and ends with `done` or `failed` ({ code, message, logs? }).',
+      'The service in `service.name` is created by its first deploy (size `m`). While its pod starts, usually under a minute, sometimes a few, the answer is 503 SERVICE_NOT_READY: send the same call again every few seconds. Every call creates a new deployment (as on the local server), unless the commit is already deployed for the service: unchanged (env and service) it is a 409 ALREADY_DEPLOYED with its { deploymentId, url }, otherwise that deployment is redeployed in place (same id and URL). With a `branch` whose URL now serves a newer deployment, the unchanged one takes the branch URL back instead of the 409 (rollback, no restart). Every process gets DEVVER_PREVIEW_ORIGIN_REGEX, matching every preview origin of the project (for CORS). Errors before the deploy starts are JSON 4xx/5xx. The stream starts with `deployment` ({ deploymentId, parentDeploymentId, secondParentDeploymentId, url, branchUrl, amended }), then `phase` events, and ends with `done` or `failed` ({ code, message, logs? }).',
   })
   @ApiResponse({
     status: HttpStatus.OK,
