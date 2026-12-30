@@ -10,7 +10,7 @@ import { escapeRegex } from 'src/_utils/functions/escape-regex.function';
 import { ProjectsPaginatedQueryDto } from './_utils/dto/query/projects-paginated-query.dto';
 import { ProjectDomain } from './project.domain';
 import { Project, ProjectDocument } from './project.schema';
-import { ManifestStatus } from './project.types';
+import { ManifestStatus, RegistryLogin } from './project.types';
 import { LeanWithMongoId } from 'src/_utils/types';
 import { UsageHour } from 'src/dashboard/usage-hour.schema';
 
@@ -163,6 +163,19 @@ export class ProjectsRepository {
       .updateOne({ _id: projectId }, { $pull: { secretNames: name } })
       .exec()
       .then(() => {});
+
+  setRegistries = (
+    projectId: string,
+    registries: RegistryLogin[],
+  ): Promise<ProjectDocument> =>
+    this.projectModel
+      .findByIdAndUpdate(
+        projectId,
+        { $set: { registries } },
+        { returnDocument: 'after' },
+      )
+      .orFail(new NotFoundException(this.NOT_FOUND_ERROR))
+      .exec();
 
   updateDeploymentManifestStatus = (
     projectId: string,

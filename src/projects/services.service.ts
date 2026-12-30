@@ -20,6 +20,7 @@ import { ArgoCdSyncService } from 'src/argocd/argocd-sync.service';
 import { ArgoCdRequests } from 'src/argocd/argocd.requests';
 import { EnvReferencesService } from 'src/deploy-agent/env-references.service';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
+import { parseImage } from './_utils/functions/image-reference.function';
 import { ENV_NAME_PATTERN } from './_utils/constants/service-patterns';
 import { PutServiceDto } from './_utils/dto/requests/put-service.dto';
 import {
@@ -202,6 +203,32 @@ export class ServicesService {
         services.filter((other) => other !== service),
         service,
       );
+    }
+  };
+
+  usingRegistry = async (
+    projectId: string,
+    host: string,
+  ): Promise<ServiceLean[]> =>
+    (await this.repository.findByProject(projectId)).filter(
+      ({ image }) => image && parseImage(image).host === host,
+    );
+
+  /** The services of this registry pull with the new login; their running pods do not need it. */
+  registryLoginChanged = async (
+    project: ProjectDocument,
+    host: string,
+  ): Promise<void> => {
+    const projectId = project._id.toString();
+    const services = await this.repository.findByProject(projectId);
+    for (const service of await this.usingRegistry(projectId, host)) {
+      await this.save(
+        project,
+        specOf(service),
+        services.filter(({ name }) => name !== service.name),
+        service,
+      );
+      this.argoCdSync.registryLoginChanged(projectId, manifestName(service));
     }
   };
 
@@ -417,6 +444,9 @@ export class ServicesService {
               projectId,
               { ...spec, image: spec.image },
               this.previewDomain,
+              project.registries.some(
+                ({ host }) => host === parseImage(spec.image!).host,
+              ),
             )
           : agentValuesYaml(
               {
@@ -497,6 +527,18 @@ export class ServicesService {
     updatedAt: service.updatedAt,
   });
 }
+
+const specOf = (service: ServiceLean): ServiceSpec => ({
+  name: service.name,
+  image: service.image,
+  size: service.size,
+  ports: service.ports,
+  volume: service.volume ?? null,
+  links: service.links,
+  command: service.command,
+  args: service.args,
+  envNames: service.envNames,
+});
 
 // `m` by default: the pod installs, builds and runs every deployment of the service.
 const codeSpec = (name: string, size: Size = Size.M): ServiceSpec => ({

@@ -18,6 +18,8 @@ import { ProjectsController } from './projects.controller';
 import { ProjectsRepository } from './projects.repository';
 import { ProjectsService } from './projects.service';
 import { ProjectValuesYamlGenerator } from './infrastructure/project-values-yaml.generator';
+import { RegistriesController } from './registries.controller';
+import { RegistriesService } from './registries.service';
 import { SecretsController } from './secrets.controller';
 import { SecretsService } from './secrets.service';
 import { TunnelService } from './tunnel.service';
@@ -35,7 +37,12 @@ import { TunnelService } from './tunnel.service';
     forwardRef(() => UsersModule),
     forwardRef(() => DeployAgentModule),
   ],
-  controllers: [ProjectsController, ServicesController, SecretsController],
+  controllers: [
+    ProjectsController,
+    ServicesController,
+    SecretsController,
+    RegistriesController,
+  ],
   providers: [
     ProjectsService,
     ProjectsRepository,
@@ -46,6 +53,7 @@ import { TunnelService } from './tunnel.service';
     ImagePortsService,
     ServicesRepository,
     SecretsService,
+    RegistriesService,
     TunnelService,
   ],
   exports: [

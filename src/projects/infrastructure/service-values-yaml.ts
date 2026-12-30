@@ -1,6 +1,7 @@
 import { dump } from 'js-yaml';
 import { escapeRegex } from 'src/_utils/functions/escape-regex.function';
 import { agentName } from 'src/_utils/functions/project-keys.function';
+import { splitImage } from '../_utils/functions/image-reference.function';
 import { ServicePort, ServiceSpec, Size } from '../project.types';
 import {
   AGENT_MEMORY_MI,
@@ -9,14 +10,6 @@ import {
   IMAGE_REQUESTS,
   SERVICE_SIZES,
 } from '../sizes';
-
-/** `repository:tag`; the colon of a registry port (`host:5000/app:1`) is not the tag's. */
-export const splitImage = (
-  image: string,
-): { repository: string; tag: string } => {
-  const colon = image.lastIndexOf(':');
-  return { repository: image.slice(0, colon), tag: image.slice(colon + 1) };
-};
 
 const resources = (
   size: Size,
@@ -53,6 +46,7 @@ export const imageValuesYaml = (
   projectId: string,
   service: ServiceSpec & { image: string },
   previewDomain: string,
+  privateRegistry: boolean,
 ): string => {
   return dump({
     project: { id: projectId },
@@ -77,6 +71,7 @@ export const imageValuesYaml = (
     ...(service.envNames.length && {
       secretEnv: { vaultKey: `services/${service.name}` },
     }),
+    ...(privateRegistry && { registryAuth: { vaultKey: 'registries' } }),
     ...(service.volume && { volume: service.volume }),
     resources: resources(service.size, IMAGE_REQUESTS),
   });

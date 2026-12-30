@@ -65,3 +65,20 @@ test('a missing image and a registry that is down are told apart', async (t) => 
   });
   await assert.rejects(read('nope/nope:1'), code('REGISTRY_UNAVAILABLE'));
 });
+
+test('the login goes to the token address only, never to the image API', async (t) => {
+  const sent: [string, string | undefined][] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: any) => {
+    sent.push([new URL(url).pathname, init.headers.Authorization]);
+    if (url.includes('/token')) return Response.json({ token: 't' });
+    return Response.json(
+      url.includes('/blobs/') ? {} : { config: { digest: 'cfg', size: 10 } },
+    );
+  });
+  await read('ghcr.io/me/app:1', 'bG9naW4=');
+  assert.deepEqual(sent, [
+    ['/token', 'Basic bG9naW4='],
+    ['/v2/me/app/manifests/1', 'Bearer t'],
+    ['/v2/me/app/blobs/cfg', 'Bearer t'],
+  ]);
+});

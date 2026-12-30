@@ -120,3 +120,15 @@ test('a service whose env changed is synced, then only its own pod is recreated'
     'delete Pod/db-0',
   ]);
 });
+
+test('a new registry login refreshes the pull Secret and leaves the pod running', async () => {
+  const { service, calls } = setup();
+  service.registryLoginChanged(PROJECT_ID, 'db');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(calls, [
+    `sync ${APP}-db`,
+    'refresh ExternalSecret/db-registry',
+    'read ExternalSecret',
+    'read ExternalSecret',
+  ]);
+});

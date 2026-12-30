@@ -192,6 +192,7 @@ export class ProjectsService {
     for (const name of secretNames) {
       await this.vault.delete(vaultPaths.secret(projectId, name));
     }
+    await this.vault.delete(vaultPaths.registries(projectId));
     await this.vault.delete(vaultPaths.agent(projectId));
     await this.projectsRepository.deleteById(projectId);
     this.logger.log(`Project ${projectId} deleted`);
