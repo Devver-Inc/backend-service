@@ -3,12 +3,15 @@ import {
   Catch,
   ExceptionFilter,
   HttpStatus,
+  Logger,
 } from '@nestjs/common';
 import { MongoError } from 'mongodb';
 import { Error as MongooseError } from 'mongoose';
 
 @Catch(MongoError, MongooseError)
 export class MongoExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(MongoExceptionFilter.name);
+
   catch(exception: MongoError | MongooseError, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse();
@@ -65,10 +68,11 @@ export class MongoExceptionFilter implements ExceptionFilter {
       });
     }
 
+    this.logger.error(exception.message, exception.stack);
+
     if (exception instanceof MongoError) {
       return response.status(HttpStatus.SERVICE_UNAVAILABLE).json({
         message: 'DATABASE_ERROR',
-        error: exception.message,
         stack: isDev ? exception.stack : undefined,
         statusCode: HttpStatus.SERVICE_UNAVAILABLE,
       });
@@ -76,7 +80,6 @@ export class MongoExceptionFilter implements ExceptionFilter {
 
     return response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       message: 'UNKNOWN_DATABASE_ERROR',
-      error: exception.message,
       stack: isDev ? exception.stack : undefined,
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
     });

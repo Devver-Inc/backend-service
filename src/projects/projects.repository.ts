@@ -34,6 +34,9 @@ export class ProjectsRepository {
       .exec()
       .then((docs) => docs.map((doc) => doc._id.toString()));
 
+  countByOrganization = (organizationId: string): Promise<number> =>
+    this.projectModel.countDocuments({ organizationId }).exec();
+
   deleteComments = (projectId: string): Promise<void> =>
     this.commentModel
       .deleteMany({ projectId: new Types.ObjectId(projectId) })

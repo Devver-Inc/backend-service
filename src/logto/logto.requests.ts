@@ -242,6 +242,14 @@ export class LogtoRequests {
       this.exceptions.ERROR_GET_INVITATIONS,
     );
 
+  getSentInvitations = (inviterId: string): Promise<LogtoInvitation[]> =>
+    this.handleResponse<LogtoInvitation[]>(
+      this.logtoClient.GET('/api/organization-invitations', {
+        params: { query: { inviterId } },
+      }) as Promise<LogtoResponseType<LogtoInvitation[]>>,
+      this.exceptions.ERROR_GET_INVITATIONS,
+    );
+
   getOrganizationInvitations = (
     organizationId: string,
   ): Promise<LogtoInvitation[]> =>

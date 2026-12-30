@@ -22,14 +22,19 @@ test('a write refused by GitHub because of another one is sent again, other erro
   assert.equal(calls, 6);
 });
 
-test('one address is limited, the others are not', () => {
+test('one address is limited, however it spells the URL, the others are not', () => {
+  class CommentsController {}
+  function createComment() {}
   const guard = new RateLimitGuard();
-  const from = (ip: string) =>
+  const from = (ip: string, path = '/comments') =>
     guard.canActivate({
-      switchToHttp: () => ({ getRequest: () => ({ ip, path: '/comments' }) }),
+      getClass: () => CommentsController,
+      getHandler: () => createComment,
+      switchToHttp: () => ({ getRequest: () => ({ ip, path }) }),
     } as never);
   for (let i = 0; i < 60; i++) assert.ok(from('1.1.1.1'));
   assert.throws(() => from('1.1.1.1'), /TOO_MANY_REQUESTS/);
+  assert.throws(() => from('1.1.1.1', '/Comments/'), /TOO_MANY_REQUESTS/);
   assert.ok(from('2.2.2.2'));
 });
 

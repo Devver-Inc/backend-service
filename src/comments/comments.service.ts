@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { EnvironmentVariables } from 'src/_utils/config/env.config';
 import { toPaginatedDto } from 'src/_utils/pagination/pagination.mapper';
 import { PaginationDto } from 'src/_utils/pagination/responses/pagination.dto';
 import { LogtoUserWithOrganizations } from 'src/logto/_utils/types/user-with-organization.type';
@@ -22,7 +24,16 @@ export class CommentsService {
     private readonly commentsMapper: CommentsMapper,
     private readonly usersService: UsersService,
     private readonly exceptions: CommentsExceptions,
+    private readonly configService: ConfigService<EnvironmentVariables, true>,
   ) {}
+
+  /** Reviewers open this URL with a click: only a preview of the project. */
+  private isPreviewOf(projectId: string, pageUrl: string): boolean {
+    const { K8S_BASE_DOMAIN } = this.configService.get('DEPLOY_AGENT');
+    return new URL(pageUrl).host.endsWith(
+      `--${projectId}.preview.${K8S_BASE_DOMAIN}`,
+    );
+  }
 
   private findProject = (
     projectId: string,
@@ -83,6 +94,10 @@ export class CommentsService {
 
     if (!authorization.allowed) {
       throw this.exceptions.COMMENT_ACCESS_DENIED;
+    }
+
+    if (dto.position && !this.isPreviewOf(projectId, dto.position.pageUrl)) {
+      throw this.exceptions.INVALID_PAGE_URL;
     }
 
     dto.guestEmail = authorization.emailToPersist;

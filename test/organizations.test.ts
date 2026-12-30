@@ -93,3 +93,54 @@ test('a sign-up that fails is an error for Logto, which sends it again', async (
     /logto is down/,
   );
 });
+
+test('a user owns 5 organizations at most, the ones of others do not count', async () => {
+  const orgs = (ownerId: string, count: number) =>
+    Array.from({ length: count }, () => ({ customData: { ownerId } }));
+  const create = (owned: number) =>
+    new OrganizationsService(
+      { toOrganizationCustomDataType: () => ({}) } as never,
+      {
+        getUserOrganizations: async () => [
+          ...orgs('me', owned),
+          ...orgs('other', 9),
+        ],
+        createOrganization: async () => {
+          throw new Error('created');
+        },
+      } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      new OrganizationsExceptions(),
+      {} as never,
+    ).createOrganization({ name: 'x' } as never, { id: 'me' } as never);
+  await assert.rejects(create(4), /created/);
+  await assert.rejects(create(5), /TOO_MANY_ORGANIZATIONS/);
+});
+
+test('a user sends 50 invitations a day at most', async () => {
+  const day = 24 * 60 * 60 * 1000;
+  const invite = (today: number, before: number) =>
+    new OrganizationsService(
+      {} as never,
+      {
+        getSentInvitations: async () => [
+          ...Array(today).fill({ createdAt: Date.now() - 1000 }),
+          ...Array(before).fill({ createdAt: Date.now() - day - 1000 }),
+        ],
+        createOrganizationInvitation: async () => {
+          throw new Error('sent');
+        },
+      } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      new OrganizationsExceptions(),
+      {} as never,
+    ).createInvitation(owner, {} as never);
+  await assert.rejects(invite(49, 100), /sent/);
+  await assert.rejects(invite(50, 0), /TOO_MANY_INVITATIONS/);
+});

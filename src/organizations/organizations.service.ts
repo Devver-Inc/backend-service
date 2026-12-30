@@ -34,6 +34,10 @@ import {
 } from 'src/logto/_utils/types/roles.type';
 import { StorageService } from 'src/storage/storage.service';
 
+const MAX_OWNED_ORGANIZATIONS = 5;
+const MAX_INVITATIONS_PER_DAY = 50;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class OrganizationsService {
   constructor(
@@ -52,6 +56,13 @@ export class OrganizationsService {
     createOrganizationDto: CreateOrganizationDto,
     user: LogtoUser,
   ): Promise<GetOrganizationLightDto> {
+    const owned = (
+      await this.logtoRequests.getUserOrganizations(user.id)
+    )?.filter(({ customData }) => customData?.ownerId === user.id);
+    if ((owned?.length ?? 0) >= MAX_OWNED_ORGANIZATIONS) {
+      throw this.exceptions.TOO_MANY_ORGANIZATIONS;
+    }
+
     const organization = await this.logtoRequests.createOrganization({
       name: createOrganizationDto.name,
       description: createOrganizationDto.description,
@@ -304,6 +315,13 @@ export class OrganizationsService {
     user: LogtoUserWithOrganizations,
     createInvitationDto: CreateInvitationDto,
   ): Promise<GetInvitationDto> {
+    // Per sender, not per organization: anyone can create organizations.
+    const sent = await this.logtoRequests.getSentInvitations(user.id);
+    const recent = sent.filter((i) => i.createdAt > Date.now() - DAY_MS);
+    if (recent.length >= MAX_INVITATIONS_PER_DAY) {
+      throw this.exceptions.TOO_MANY_INVITATIONS;
+    }
+
     const invitation = await this.logtoRequests.createOrganizationInvitation(
       user,
       createInvitationDto,

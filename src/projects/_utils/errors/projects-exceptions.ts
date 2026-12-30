@@ -15,5 +15,6 @@ export class ProjectsExceptions {
   SOME_MEMBERS_NOT_IN_ORGANIZATION = new BadRequestException(
     'SOME_MEMBERS_NOT_IN_ORGANIZATION',
   );
+  TOO_MANY_PROJECTS = new ForbiddenException('TOO_MANY_PROJECTS');
   USER_NOT_TEAM_MEMBER = new BadRequestException('USER_NOT_TEAM_MEMBER');
 }

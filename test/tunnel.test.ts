@@ -132,3 +132,21 @@ test('a client that resets during the login, or sends a broken URL, does not sto
   await sleep(150);
   assert.equal(await refusal(open()), 401);
 });
+
+test('parallel tunnels stop at 10 per user, a closed one gives its place back', async () => {
+  const all = Array.from({ length: 15 }, () => open('dev'));
+  const results = await Promise.all(
+    all.map((ws) =>
+      Promise.race([once(ws, 'open').then(() => 101), refusal(ws)]),
+    ),
+  );
+  assert.equal(results.filter((status) => status === 101).length, 10);
+  assert.equal(results.filter((status) => status === 429).length, 5);
+  const opened = all.filter((_, i) => results[i] === 101);
+  opened.forEach((ws) => ws.close());
+  await Promise.all(opened.map((ws) => once(ws, 'close')));
+  await sleep(100);
+  const again = open('dev');
+  await once(again, 'open');
+  again.close();
+});

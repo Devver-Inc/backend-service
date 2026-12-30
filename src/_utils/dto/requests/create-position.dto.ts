@@ -1,10 +1,12 @@
-import { IsNumber, IsString, IsUrl } from 'class-validator';
+import { IsNumber, IsString, IsUrl, MaxLength } from 'class-validator';
 
 export class CreatePositionDto {
-  @IsUrl()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @MaxLength(2048)
   pageUrl: string;
 
   @IsString()
+  @MaxLength(5000)
   anchor: string;
 
   @IsNumber()
