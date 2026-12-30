@@ -432,6 +432,11 @@ export class OrganizationsService {
       ),
     );
 
+    // The route only checks the admin role; only the current owner may hand it over.
+    if (!domain.isOwner(user.id)) {
+      throw this.exceptions.NOT_ORGANIZATION_OWNER;
+    }
+
     if (domain.isOwner(newOwner.id)) {
       throw this.exceptions.CANNOT_TRANSFER_TO_YOURSELF;
     }

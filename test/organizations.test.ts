@@ -23,6 +23,7 @@ function setup(members = [member('owner', 'admin')]) {
     deleteOrganization: record('delete organization'),
     removeUserFromOrganization: record('remove'),
     updateOrganizationInvitationStatus: record('invitation'),
+    updateOrganization: record('update'),
   };
   const none = {} as never;
   const service = new OrganizationsService(
@@ -92,4 +93,38 @@ test('a sign-up that fails is an error for Logto, which sends it again', async (
     } as never),
     /logto is down/,
   );
+});
+
+test('only the current owner can transfer ownership', async () => {
+  const members = [
+    member('owner', 'admin'),
+    member('eve', 'admin'),
+    member('dev', 'developer'),
+  ];
+  const asEve = {
+    id: 'eve',
+    currentOrganization: { id: 'org', customData: { ownerId: 'owner' } },
+  } as never;
+
+  // An admin who is not the owner cannot take it.
+  const a = setup(members);
+  await assert.rejects(
+    a.service.transferOwnership(asEve, { id: 'eve' } as never),
+    /ONLY_THE_OWNER_CAN_TRANSFER_OWNERSHIP/,
+  );
+  assert.deepEqual(a.calls, []);
+
+  // The owner can, but only to another admin, and not to themselves.
+  const b = setup(members);
+  await assert.rejects(
+    b.service.transferOwnership(owner, { id: 'owner' } as never),
+    /CANNOT_TRANSFER_OWNERSHIP_TO_YOURSELF/,
+  );
+  await assert.rejects(
+    b.service.transferOwnership(owner, { id: 'dev' } as never),
+    /NEW_OWNER_MUST_BE_ADMINISTRATOR/,
+  );
+  await b.service.transferOwnership(owner, { id: 'eve' } as never);
+  assert.equal(b.calls.length, 1);
+  assert.ok(b.calls[0].startsWith('update org'));
 });
