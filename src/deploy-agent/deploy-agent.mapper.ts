@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EnvironmentVariables } from 'src/_utils/config/env.config';
 import { DocOrLean } from 'src/_utils/types';
-import { GetAgentDeploymentDto } from './_utils/dto/responses/get-deployment.dto';
+import {
+  GetAgentDeploymentDto,
+  ReplacedCommitDto,
+} from './_utils/dto/responses/get-deployment.dto';
 import { InitProjectResponseDto } from './_utils/dto/responses/init-project-response.dto';
 import { DeploymentStatus } from './_utils/types/agent.types';
 import { GetSshKeyDto } from './_utils/dto/responses/get-ssh-key.dto';
@@ -41,6 +44,7 @@ export class DeployAgentMapper {
     doc: DocOrLean<Deployment>,
     process?: DeploymentStatus,
     branchUrlHost?: string,
+    replaced: ReplacedCommitDto[] = [],
   ): GetAgentDeploymentDto => {
     const status =
       doc.status !== 'ready'
@@ -61,6 +65,7 @@ export class DeployAgentMapper {
       service: doc.serviceName,
       status,
       stage: doc.stage ?? null,
+      error: doc.error ?? null,
       url:
         status === 'ready' && !doc.service?.worker
           ? `https://${doc.host}`
@@ -69,6 +74,7 @@ export class DeployAgentMapper {
         branchUrlHost && !doc.service?.worker
           ? `https://${branchUrlHost}`
           : null,
+      replaced,
       createdAt: doc.createdAt,
     };
   };

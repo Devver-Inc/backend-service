@@ -25,6 +25,7 @@ export class DeployAgentRepository {
     status: DeploymentRecordStatus,
     stage: string | null = null,
     deployedAt = new Date(),
+    failure: Partial<Pick<Deployment, 'error' | 'errorLogs'>> = {},
   ): Promise<void> =>
     this.deploymentModel
       .updateOne(
@@ -33,6 +34,7 @@ export class DeployAgentRepository {
           $set: {
             status,
             stage,
+            ...failure,
             ...(status === 'ready' && { deployedAt }),
           },
         },
@@ -89,7 +91,11 @@ export class DeployAgentRepository {
     projectId: string,
     deploymentId: string,
   ): Promise<DeploymentLean | null> =>
-    this.deploymentModel.findOne({ projectId, deploymentId }).lean().exec();
+    this.deploymentModel
+      .findOne({ projectId, deploymentId })
+      .select('+errorLogs')
+      .lean()
+      .exec();
 
   findDeployments = (
     filter:

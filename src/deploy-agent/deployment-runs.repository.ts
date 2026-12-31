@@ -6,6 +6,11 @@ import { DeploymentRun } from './schemas/deployment-run.schema';
 
 export type DeploymentRunLean = LeanWithMongoId<DeploymentRun>;
 
+export type SucceededRun = Pick<
+  DeploymentRun,
+  'deploymentId' | 'commit' | 'startedAt' | 'durationMs'
+>;
+
 export interface RunStats {
   total: number;
   succeeded: number;
@@ -27,6 +32,21 @@ export class DeploymentRunsRepository {
       .find({ projectId })
       .sort({ startedAt: -1 })
       .limit(limit)
+      .lean()
+      .exec();
+
+  succeededOf = (
+    projectId: string,
+    deploymentIds: string[],
+  ): Promise<SucceededRun[]> =>
+    this.model
+      .find({
+        projectId,
+        deploymentId: { $in: deploymentIds },
+        succeeded: true,
+      })
+      .select('deploymentId commit startedAt durationMs')
+      .sort({ startedAt: -1 })
       .lean()
       .exec();
 

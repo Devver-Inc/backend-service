@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { DeployActivityService } from 'src/deploy-agent/deploy-activity.service';
 import { DeployAgentMapper } from 'src/deploy-agent/deploy-agent.mapper';
+import { replacedCommits } from 'src/deploy-agent/_utils/functions/replaced-commits.function';
 import { DeployAgentService } from 'src/deploy-agent/deploy-agent.service';
 import { EnvReferencesService } from 'src/deploy-agent/env-references.service';
 
@@ -122,7 +123,7 @@ function setup(
     new DeployActivityService({
       create: async (run: unknown) => void calls.runs.push(run),
     } as never),
-    {} as never,
+    { succeededOf: async () => [] } as never,
     config,
   );
   const written: string[] = [];
@@ -188,7 +189,7 @@ test('a deploy is a new deployment whose parent comes from the ready ones of its
 test('a failed deploy is kept, marked failed in the phase that broke', async () => {
   const stream = sse(
     ['phase', { phase: 'checkout' }],
-    ['failed', { code: 'INSTALL_FAILED', message: 'x' }],
+    ['failed', { code: 'INSTALL_FAILED', message: 'x', logs: 'npm ERR!' }],
   );
   const { service, calls, response, user } = setup([], stream);
   await service.deploy(
@@ -198,8 +199,47 @@ test('a failed deploy is kept, marked failed in the phase that broke', async () 
     response,
   );
   assert.deepEqual(calls.marked, [
-    [calls.created[0].deploymentId, 'failed', 'install'],
+    [
+      calls.created[0].deploymentId,
+      'failed',
+      'install',
+      undefined,
+      { error: 'x', errorLogs: 'npm ERR!' },
+    ],
   ]);
+});
+
+test('the logs of a failed deployment are the output of the step that failed', async () => {
+  const failed = { ...ready('d1', C1), status: 'failed' };
+  const { service, user } = setup([
+    { ...failed, errorLogs: 'npm ERR!' },
+    { ...failed, deploymentId: 'd2' },
+  ]);
+  assert.equal(await service.getLogs(PROJECT_ID, 'd1', user), 'npm ERR!');
+  assert.equal(await service.getLogs(PROJECT_ID, 'd2', user), '');
+});
+
+test('an amend replaces the commit before it, a redeploy in place replaces nothing', () => {
+  const run = (commit: string, minute: number) => ({
+    deploymentId: 'd1',
+    commit,
+    startedAt: new Date(Date.UTC(2026, 0, 1, 0, minute)),
+    durationMs: 1000,
+  });
+  const C3 = '3'.repeat(40);
+  assert.deepEqual(
+    replacedCommits([run(C3, 9), run(C2, 6), run(C2, 3), run(C1, 0)], C3),
+    [
+      { commit: C2, replacedAt: new Date('2026-01-01T00:09:01Z') },
+      { commit: C1, replacedAt: new Date('2026-01-01T00:03:01Z') },
+    ],
+  );
+  assert.deepEqual(
+    replacedCommits([run(C1, 6), run(C2, 3), run(C1, 0)], C1).map(
+      ({ commit }) => commit,
+    ),
+    [C2],
+  );
 });
 
 test('merge rejects what the local server rejects', async () => {

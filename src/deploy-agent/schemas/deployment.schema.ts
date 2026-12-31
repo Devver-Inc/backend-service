@@ -40,6 +40,14 @@ export class Deployment {
   @Prop({ type: String, default: null })
   stage: string | null;
 
+  /** Why it failed, as the agent said it. */
+  @Prop({ type: String, default: null })
+  error: string | null;
+
+  /** Output of the step that failed: it may hold secrets, so lists leave it out. */
+  @Prop({ type: String, default: null, select: false })
+  errorLogs?: string | null;
+
   @Prop({ type: String, default: null })
   displayName: string | null;
 
