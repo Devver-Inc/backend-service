@@ -9,6 +9,14 @@ export const DEPLOYMENT_STATUSES = [
 ] as const;
 export type DeploymentListStatus = (typeof DEPLOYMENT_STATUSES)[number];
 
+export class ReplacedCommitDto {
+  @ApiProperty({ example: '9fceb02d0ae598e95dc970b74767f19372d61af8' })
+  commit: string;
+
+  @ApiProperty({ example: '2026-11-15T10:30:00.000Z' })
+  replacedAt: Date;
+}
+
 export class GetAgentDeploymentDto {
   @ApiProperty({ example: '0f8fad5b-d9cb-469f-a165-70867728950e' })
   deploymentId: string;
@@ -57,6 +65,13 @@ export class GetAgentDeploymentDto {
 
   @ApiProperty({
     nullable: true,
+    example: "'npm run build' exited with code 1.",
+    description: 'Why it failed; its logs have the output',
+  })
+  error: string | null;
+
+  @ApiProperty({
+    nullable: true,
     description: 'Set while the deployment is ready; a worker has none',
     example:
       'https://0f8fad5b-d9cb--web--6650a1b2c3d4e5f6a7b8c9d0.preview.devver.app',
@@ -70,6 +85,12 @@ export class GetAgentDeploymentDto {
       'Set only on the deployment its branch URL serves now: the latest deployed of its branch and service',
   })
   branchUrl: string | null;
+
+  @ApiProperty({
+    type: [ReplacedCommitDto],
+    description: 'The commits that amends took offline, latest first',
+  })
+  replaced: ReplacedCommitDto[];
 
   @ApiProperty({ example: '2026-11-15T10:30:00.000Z' })
   createdAt: Date;

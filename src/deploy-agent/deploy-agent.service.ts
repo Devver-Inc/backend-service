@@ -36,6 +36,7 @@ import {
 } from './_utils/functions/current-deployments.function';
 import { branchHost } from './_utils/functions/branch-host.function';
 import { failedStage } from './_utils/functions/failed-stage.function';
+import { replacedCommits } from './_utils/functions/replaced-commits.function';
 import { lastSseEvent } from './_utils/functions/last-sse-event.function';
 import {
   DeploymentAction,
@@ -144,6 +145,10 @@ export class DeployAgentService {
       projectId,
       docs.filter((d) => d.status === 'ready'),
     );
+    const runs = await this.runs.succeededOf(
+      projectId,
+      docs.map((d) => d.deploymentId),
+    );
     return docs
       .filter((doc) => !rootCommit || doc.repo === rootCommit)
       .map((doc) =>
@@ -151,6 +156,10 @@ export class DeployAgentService {
           doc,
           byId.get(doc.deploymentId),
           aliases.get(doc.deploymentId)?.[0],
+          replacedCommits(
+            runs.filter((run) => run.deploymentId === doc.deploymentId),
+            doc.commit,
+          ),
         ),
       );
   };
@@ -177,7 +186,12 @@ export class DeployAgentService {
   ): Promise<string> => {
     // An app may print its secrets: logs go to who may deploy, not viewers.
     await this.projectsService.assertCanPush(projectId, user);
-    const { serviceName } = await this.findOrFail(projectId, deploymentId);
+    const { serviceName, status, errorLogs } = await this.findOrFail(
+      projectId,
+      deploymentId,
+    );
+    // The agent keeps nothing of a failed deploy.
+    if (status === 'failed') return errorLogs ?? '';
     return this.deployAgentRequests.getLogs(
       projectId,
       serviceName,
@@ -636,7 +650,8 @@ export class DeployAgentService {
     }
 
     try {
-      if (lastSseEvent(tail)?.event === 'done') {
+      const last = lastSseEvent(tail);
+      if (last?.event === 'done') {
         if (amended) {
           await this.vault.write(vaultPaths.deployment(projectId, id), env);
           await this.deployAgentRepository.amendDeployment(projectId, id, {
@@ -653,11 +668,20 @@ export class DeployAgentService {
           );
         }
       } else if (!amended) {
+        const failure =
+          last?.event === 'failed'
+            ? (last.data as { message?: string; logs?: string })
+            : undefined;
         await this.deployAgentRepository.markDeployment(
           projectId,
           id,
           'failed',
           failedStage(tail),
+          undefined,
+          {
+            error: failure?.message ?? 'The connection to the machine broke.',
+            errorLogs: failure?.logs ?? null,
+          },
         );
         await this.dropEnv(projectId, id);
       }
